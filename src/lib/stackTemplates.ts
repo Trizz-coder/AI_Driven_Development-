@@ -1320,22 +1320,28 @@ COMMAND_DECK_HTML = """<!doctype html>
     .row { display: flex; gap: 8px; margin-top: 12px; }
     input, button { padding: 10px 12px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: #f8fafc; font-size: 13px; }
     input { flex: 1; }
-    button { background: #1d4ed8; border-color: #1d4ed8; cursor: pointer; font-weight: 600; }
+    button { background: #1d4ed8; border-color: #1d4ed8; cursor: pointer; font-weight: 600; white-space: nowrap; }
     button.sec { background: #1e293b; border-color: #334155; }
+    button.chip { padding: 6px 10px; font-size: 12px; border-radius: 6px; background: #1e293b; border-color: #334155; }
+    button.listening { background: #991b1b; border-color: #dc2626; }
     pre { font-size: 12px; color: #94a3b8; overflow-x: auto; }
   </style>
 </head>
 <body>
   <header>
     <strong>AI_Driven_Development — Command Deck</strong>
-    <span id="meta" style="font-size:12px;color:#94a3b8;">Loading telemetry...</span>
+    <div style="display:flex;align-items:center;gap:10px;">
+      <span id="ownerStatusPill" style="font-size:12px;color:#94a3b8;">Loading telemetry...</span>
+      <button class="chip" id="voiceToggleBtn" onclick="toggleVoiceOutput()">VOICE OUT: ON</button>
+    </div>
   </header>
   <main>
     <section class="panel">
       <div id="log">Ready. Commands: /build-venture Name | Niche, /quantum, /mint-key label, /signoffs\\n</div>
-      <div class="row">
+      <div class="row composer">
         <input id="msg" placeholder="Enter command or message..." />
-        <button onclick="sendMsg()">Send</button>
+        <button class="sec" id="micBtn" onclick="toggleVoiceInput()">VOICE LINK</button>
+        <button onclick="sendMsg()">TRANSMIT</button>
       </div>
       <div class="row">
         <button class="sec" onclick="quick('/quantum')">/quantum</button>
@@ -1357,9 +1363,97 @@ COMMAND_DECK_HTML = """<!doctype html>
   </main>
   <script>
     let ownerToken = null;
+    let voiceOutputEnabled = true;
+    let listeningActive = false;
+    let recognition = null;
+
+    function speakReply(text) {
+      if (!voiceOutputEnabled || !('speechSynthesis' in window) || !text) return;
+      try {
+        window.speechSynthesis.cancel();
+        const cleanText = text.replace(/[\`*#]/g, '').slice(0, 600);
+        const utterance = new SpeechSynthesisUtterance(cleanText);
+        utterance.rate = 1.03;
+        utterance.pitch = 0.96;
+        window.speechSynthesis.speak(utterance);
+      } catch (e) {}
+    }
+
+    function toggleVoiceOutput() {
+      voiceOutputEnabled = !voiceOutputEnabled;
+      if (!voiceOutputEnabled && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+      document.getElementById('voiceToggleBtn').textContent =
+        voiceOutputEnabled ? 'VOICE OUT: ON' : 'VOICE OUT: MUTED';
+    }
+
+    function initSpeechRecognition() {
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec) return null;
+      const rec = new SpeechRec();
+      rec.lang = 'en-CA';
+      rec.interimResults = true;
+      rec.continuous = false;
+
+      rec.onresult = function (event) {
+        let transcript = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          transcript += event.results[i][0].transcript;
+        }
+        const input = document.getElementById('msg');
+        input.value = transcript;
+        if (event.results[event.results.length - 1].isFinal) {
+          stopVoiceInput();
+          sendMsg();
+        }
+      };
+
+      rec.onerror = function (e) {
+        if (e.error !== 'no-speech' && e.error !== 'aborted') {
+          append('[VOICE NOTICE] ' + e.error);
+        }
+        stopVoiceInput();
+      };
+
+      rec.onend = function () {
+        stopVoiceInput();
+      };
+
+      return rec;
+    }
+
+    function toggleVoiceInput() {
+      if (listeningActive) {
+        stopVoiceInput();
+        return;
+      }
+      if (!recognition) recognition = initSpeechRecognition();
+      if (!recognition) {
+        append('[VOICE] Browser SpeechRecognition is not available here. Try Chrome, Edge, or Safari over HTTPS/localhost.');
+        return;
+      }
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      listeningActive = true;
+      const btn = document.getElementById('micBtn');
+      btn.textContent = 'LISTENING... (TAP TO STOP)';
+      btn.classList.add('listening');
+      recognition.start();
+    }
+
+    function stopVoiceInput() {
+      listeningActive = false;
+      const btn = document.getElementById('micBtn');
+      btn.textContent = 'VOICE LINK';
+      btn.classList.remove('listening');
+      if (recognition) {
+        try { recognition.stop(); } catch (_) {}
+      }
+    }
+
     async function refresh() {
       const t = await (await fetch('/api/telemetry')).json();
-      document.getElementById('meta').textContent =
+      document.getElementById('ownerStatusPill').textContent =
         'Model: ' + t.llm_model + ' · Pending Gates: ' + t.pending_signoffs + ' · Keys: ' + t.active_keys;
       const s = await (await fetch('/api/signoffs')).json();
       document.getElementById('gates').textContent = JSON.stringify(s.signoffs, null, 2);
@@ -1396,7 +1490,9 @@ COMMAND_DECK_HTML = """<!doctype html>
       if (ownerToken) headers['Authorization'] = 'Bearer ' + ownerToken;
       const res = await fetch('/api/chat', { method: 'POST', headers, body: JSON.stringify({ message: text }) });
       const data = await res.json();
-      append(data.reply || JSON.stringify(data));
+      const replyText = data.reply || JSON.stringify(data);
+      append(replyText);
+      speakReply(replyText);
       refresh();
     }
     refresh();

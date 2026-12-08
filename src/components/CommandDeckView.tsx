@@ -7,13 +7,45 @@ import {
   Copy,
   Download,
   KeyRound,
+  Mic,
+  MicOff,
   RefreshCw,
   Send,
   ShieldCheck,
   Terminal,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { FUTURISTIC_CHATBOT_SOURCE, VentureInput } from '../lib/stackTemplates';
 import { triggerTextDownload } from '../lib/download';
+
+interface BrowserSpeechRecognitionResult {
+  readonly isFinal: boolean;
+  readonly 0: { readonly transcript: string };
+}
+
+interface BrowserSpeechRecognitionEvent {
+  readonly resultIndex: number;
+  readonly results: {
+    readonly length: number;
+    [index: number]: BrowserSpeechRecognitionResult;
+  };
+}
+
+interface BrowserSpeechRecognition {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  maxAlternatives: number;
+  onstart: (() => void) | null;
+  onresult: ((event: BrowserSpeechRecognitionEvent) => void) | null;
+  onerror: ((event: { error?: string }) => void) | null;
+  onend: (() => void) | null;
+  start(): void;
+  stop(): void;
+}
+
+type SpeechRecognitionCtor = new () => BrowserSpeechRecognition;
 
 interface TelemetryState {
   ownerClaimed: boolean;
@@ -80,6 +112,9 @@ export function CommandDeckView({
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [voiceOutputEnabled, setVoiceOutputEnabled] = useState(true);
+  const [isListening, setIsListening] = useState(false);
+  const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
   const [messages, setMessages] = useState<ConsoleMessage[]>([
     {
       id: 'init-1',
@@ -91,6 +126,7 @@ export function CommandDeckView({
   ]);
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
 
   const fetchTelemetry = async () => {
     try {
@@ -114,6 +150,45 @@ export function CommandDeckView({
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
   }, [messages]);
+
+  useEffect(() => {
+    return () => {
+      if (recognitionRef.current) {
+        recognitionRef.current.stop();
+        recognitionRef.current = null;
+      }
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
+
+  const speakText = (raw: string) => {
+    if (!voiceOutputEnabled || typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      return;
+    }
+    const clean = raw.replace(/[`*#]/g, '').trim().slice(0, 600);
+    if (!clean) return;
+    try {
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(clean);
+      utterance.rate = 1.03;
+      utterance.pitch = 0.96;
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      // Ignore speech synthesis failures
+    }
+  };
+
+  const toggleVoiceOutput = () => {
+    setVoiceOutputEnabled((prev) => {
+      const next = !prev;
+      if (!next && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+      return next;
+    });
+  };
 
   const dispatchMessage = async (rawText: string) => {
     const trimmed = rawText.trim();
@@ -160,17 +235,19 @@ export function CommandDeckView({
         });
       }
 
+      const replyText = String(body.reply || '');
       setMessages((prev) => [
         ...prev,
         {
           id: `a-${Date.now()}`,
           role: 'assistant',
           mode: body.mode,
-          text: String(body.reply || ''),
+          text: replyText,
           payloadJson: body.payload ? JSON.stringify(body.payload, null, 2) : undefined,
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         },
       ]);
+      speakText(replyText);
       await fetchTelemetry();
     } catch (err) {
       setMessages((prev) => [
@@ -192,6 +269,83 @@ export function CommandDeckView({
     const current = input;
     setInput('');
     void dispatchMessage(current);
+  };
+
+  const stopVoiceInput = () => {
+    setIsListening(false);
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        // Ignore stop error if already inactive
+      }
+      recognitionRef.current = null;
+    }
+  };
+
+  const toggleVoiceInput = () => {
+    setVoiceNotice(null);
+    if (isListening) {
+      stopVoiceInput();
+      return;
+    }
+
+    const speechWindow = window as unknown as {
+      SpeechRecognition?: SpeechRecognitionCtor;
+      webkitSpeechRecognition?: SpeechRecognitionCtor;
+    };
+    const SpeechRec = speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition;
+
+    if (!SpeechRec) {
+      setVoiceNotice(
+        'Browser SpeechRecognition is not available here. Try Chrome, Edge, or Safari over HTTPS/localhost.'
+      );
+      return;
+    }
+
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+
+    const recognition = new SpeechRec();
+    recognition.lang = 'en-CA';
+    recognition.interimResults = true;
+    recognition.continuous = false;
+    recognition.maxAlternatives = 1;
+
+    recognition.onstart = () => {
+      setIsListening(true);
+    };
+
+    recognition.onresult = (event) => {
+      let transcript = '';
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        transcript += event.results[i][0].transcript;
+      }
+      const cleaned = transcript.trim();
+      setInput(cleaned);
+      if (event.results[event.results.length - 1]?.isFinal) {
+        stopVoiceInput();
+        if (cleaned) {
+          setInput('');
+          void dispatchMessage(cleaned);
+        }
+      }
+    };
+
+    recognition.onerror = (event) => {
+      if (event.error && event.error !== 'no-speech' && event.error !== 'aborted') {
+        setVoiceNotice(`Voice sensor notice: ${event.error}`);
+      }
+      stopVoiceInput();
+    };
+
+    recognition.onend = () => {
+      stopVoiceInput();
+    };
+
+    recognitionRef.current = recognition;
+    recognition.start();
   };
 
   const handleCopy = async (text: string, id: string) => {
@@ -219,7 +373,21 @@ export function CommandDeckView({
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            id="voiceToggleBtn"
+            onClick={toggleVoiceOutput}
+            aria-pressed={voiceOutputEnabled}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              voiceOutputEnabled
+                ? 'border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100'
+                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+            }`}
+          >
+            {voiceOutputEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+            {voiceOutputEnabled ? 'Voice Out: On' : 'Voice Out: Muted'}
+          </button>
           <button
             type="button"
             onClick={() => void fetchTelemetry()}
@@ -375,14 +543,34 @@ export function CommandDeckView({
             )}
           </div>
 
-          <form onSubmit={handleSubmit} className="border-t border-slate-200 bg-white p-4 flex gap-3">
+          {voiceNotice && (
+            <div className="border-t border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-800">
+              {voiceNotice}
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="border-t border-slate-200 bg-white p-4 flex items-center gap-2.5">
             <input
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="Enter /build-venture Name | Niche, /quantum, /mint-key label, or ask a question..."
-              className="flex-1 rounded-lg border border-slate-200 px-3.5 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+              className="flex-1 min-w-0 rounded-lg border border-slate-200 px-3.5 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
             />
+            <button
+              type="button"
+              id="micBtn"
+              onClick={toggleVoiceInput}
+              aria-pressed={isListening}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                isListening
+                  ? 'border-red-300 bg-red-50 text-red-700 hover:bg-red-100'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              {isListening ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
+              {isListening ? 'Listening...' : 'Voice Link'}
+            </button>
             <button
               type="submit"
               disabled={sending || !input.trim()}

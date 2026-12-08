@@ -1,0 +1,8 @@
+{
+  "name": "AI_Driven_Development",
+  "description": "Autonomous engineering stack builder, quantum optimization workbench, and venture registration launchpad.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

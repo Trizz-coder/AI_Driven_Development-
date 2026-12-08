@@ -72,6 +72,8 @@ interface CommandDeckViewProps {
   ownerToken: string | null;
   ownerEmail: string | null;
   venture: VentureInput;
+  initialPrompt?: string | null;
+  onConsumeInitialPrompt?: () => void;
   onUpdateVenture: (patch: Partial<VentureInput>) => void;
   onNavigateOwner: () => void;
   onNavigateSignoff: () => void;
@@ -189,10 +191,33 @@ const SLASH_REFERENCE = [
   },
 ];
 
+const AMBITIOUS_QUICK_PROMPTS = [
+  {
+    title: 'SaaS Platform',
+    summary: 'Multi-tenant billing, sole-owner auth, key lifecycle & E2E verification',
+    prompt:
+      'Architect and deliver a full multi-tenant SaaS platform with TypeScript React, FastAPI backend, PBKDF2 sole-owner authentication, scoped HMAC API keys, Stripe billing webhooks, and automated Playwright release verification.',
+  },
+  {
+    title: 'Adaptive Mobile App',
+    summary: 'Offline-first Android & PWA runtime with context-aware state sync',
+    prompt:
+      'Build an adaptive mobile application targeting Android APK and offline-first PWA with deterministic local persistence, voice command dispatch, real-time synchronization, and automated mobile viewport validation.',
+  },
+  {
+    title: 'Autonomous Research System',
+    summary: 'Multi-stage solver pipeline, Qiskit optimization & SHA-256 audit gate',
+    prompt:
+      'Design an autonomous research system orchestrating scheduled literature synthesis, Qiskit Aer hybrid optimization benchmarks, structured dataset verification, and cryptographic SHA-256 human sign-off gates.',
+  },
+];
+
 export function CommandDeckView({
   ownerToken,
   ownerEmail,
   venture,
+  initialPrompt,
+  onConsumeInitialPrompt,
   onUpdateVenture,
   onNavigateOwner,
   onNavigateSignoff,
@@ -211,8 +236,8 @@ export function CommandDeckView({
     {
       id: 'init-1',
       role: 'assistant',
-      mode: 'system',
-      text: 'Command Deck ready. Execute a deterministic slash command below or enter a prompt.',
+      mode: 'quantum-oracle',
+      text: 'Quantum Oracle online. I will produce production-ready software — not a sketch. Issue an ambitious creation directive or execute a deterministic slash command (/build-venture, /quantum, /mint-key, /signoffs).',
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     },
   ]);
@@ -241,6 +266,13 @@ export function CommandDeckView({
   useEffect(() => {
     void fetchTelemetry();
   }, [ownerToken]);
+
+  useEffect(() => {
+    if (initialPrompt && initialPrompt.trim()) {
+      setInput(initialPrompt.trim());
+      onConsumeInitialPrompt?.();
+    }
+  }, [initialPrompt, onConsumeInitialPrompt]);
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -487,13 +519,13 @@ export function CommandDeckView({
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between border-b border-slate-200 pb-5">
         <div>
           <p className="text-xs font-medium text-slate-500">
-            workspace/futuristic_chatbot.py · FastAPI Port 8080 · Live Mission Dispatcher
+            Quantum Oracle · workspace/futuristic_chatbot.py · FastAPI Port 8080
           </p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900">
-            Command Deck Console
+            Quantum Oracle
           </h1>
           <p className="mt-1 text-sm text-slate-600 max-w-2xl">
-            Run venture builds, quantum benchmarks, key minting, and sign-off inspections directly from a unified command interface.
+            Unrestricted creation companion — speaks in the language of pure engineering: I will produce production-ready software, not a sketch.
           </p>
         </div>
 
@@ -567,7 +599,7 @@ export function CommandDeckView({
           <div className="border-b border-slate-200 px-5 py-3.5 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Terminal className="h-4 w-4 text-slate-600" />
-              <h2 className="text-sm font-semibold text-slate-900">Mission Stream</h2>
+              <h2 className="text-sm font-semibold text-slate-900">Oracle Transmission Stream</h2>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
               <button
@@ -626,10 +658,10 @@ export function CommandDeckView({
                 <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 mb-1.5">
                   <span className="font-semibold text-slate-700">
                     {msg.role === 'user'
-                      ? 'Operator'
+                      ? 'Creator'
                       : msg.role === 'error'
                         ? 'Action Blocked'
-                        : 'Command Deck'}
+                        : 'Quantum Oracle'}
                     {msg.mode ? ` · ${msg.mode}` : ''}
                   </span>
                   <span className="font-mono tabular-nums">{msg.timestamp}</span>
@@ -706,8 +738,31 @@ export function CommandDeckView({
           </form>
         </section>
 
-        {/* Right: Slash Commands & Governance Shortcuts */}
+        {/* Right: Quick Prompts, Slash Commands & Governance Shortcuts */}
         <aside className="xl:col-span-4 space-y-6">
+          <section className="rounded-lg border border-slate-200 bg-white">
+            <div className="border-b border-slate-200 px-5 py-4">
+              <h2 className="text-sm font-semibold text-slate-900">Quick Prompts · Ambitious Builds</h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Launch an unrestricted architectural synthesis directly in Quantum Oracle.
+              </p>
+            </div>
+            <div className="divide-y divide-slate-100">
+              {AMBITIOUS_QUICK_PROMPTS.map((item) => (
+                <button
+                  key={item.title}
+                  type="button"
+                  disabled={sending}
+                  onClick={() => void dispatchMessage(item.prompt)}
+                  className="w-full px-5 py-3.5 text-left hover:bg-slate-50 disabled:opacity-50 transition-colors cursor-pointer"
+                >
+                  <div className="text-xs font-semibold text-blue-700">{item.title}</div>
+                  <div className="mt-0.5 text-xs text-slate-600 leading-relaxed">{item.summary}</div>
+                </button>
+              ))}
+            </div>
+          </section>
+
           <section className="rounded-lg border border-slate-200 bg-white">
             <div className="border-b border-slate-200 px-5 py-4">
               <h2 className="text-sm font-semibold text-slate-900">Slash Commands</h2>

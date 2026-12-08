@@ -9,6 +9,7 @@ import {
   Layers,
   Menu,
   Shield,
+  Sparkles,
   Terminal,
   X,
 } from 'lucide-react';
@@ -28,8 +29,9 @@ import { KeyFactoryView } from './components/KeyFactoryView';
 import { OwnerAccessView } from './components/OwnerAccessView';
 import { SignoffGateView } from './components/SignoffGateView';
 import { CommandDeckView } from './components/CommandDeckView';
+import { MainWorkspaceView } from './components/MainWorkspaceView';
 
-type SectionId = 'stack' | 'command' | 'loop' | 'quantum' | 'business' | 'keys' | 'owner' | 'signoff';
+type SectionId = 'manifest' | 'command' | 'stack' | 'loop' | 'quantum' | 'business' | 'keys' | 'owner' | 'signoff';
 
 const STORAGE_KEYS = {
   stack: 'aid_stack_config_v1',
@@ -38,16 +40,22 @@ const STORAGE_KEYS = {
 
 const NAV_ITEMS: { id: SectionId; label: string; subtitle: string; icon: typeof Layers }[] = [
   {
+    id: 'manifest',
+    label: 'Main Workspace',
+    subtitle: 'Creation manifest',
+    icon: Sparkles,
+  },
+  {
+    id: 'command',
+    label: 'Quantum Oracle',
+    subtitle: 'Unrestricted AI & voice',
+    icon: Terminal,
+  },
+  {
     id: 'stack',
     label: 'Stack Architect',
     subtitle: 'Dockerfile & compose',
     icon: Layers,
-  },
-  {
-    id: 'command',
-    label: 'Command Deck',
-    subtitle: 'Slash missions & telemetry',
-    icon: Terminal,
   },
   {
     id: 'loop',
@@ -98,8 +106,9 @@ function readStored<T>(key: string, fallback: T): T {
 }
 
 export default function App() {
-  const [activeSection, setActiveSection] = useState<SectionId>('stack');
+  const [activeSection, setActiveSection] = useState<SectionId>('manifest');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [oracleSeedPrompt, setOracleSeedPrompt] = useState<string | null>(null);
 
   // Kept strictly in React memory (never persisted to browser storage)
   const [ownerToken, setOwnerToken] = useState<string | null>(null);
@@ -268,6 +277,21 @@ export default function App() {
         </header>
 
         <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8 max-w-7xl w-full mx-auto">
+          {activeSection === 'manifest' && (
+            <MainWorkspaceView
+              ownerToken={ownerToken}
+              ownerEmail={ownerEmail}
+              stackConfig={stackConfig}
+              onNavigateOracle={(promptText) => {
+                if (promptText) {
+                  setOracleSeedPrompt(promptText);
+                }
+                setActiveSection('command');
+              }}
+              onNavigateSignoff={() => setActiveSection('signoff')}
+              onNavigateOwner={() => setActiveSection('owner')}
+            />
+          )}
           {activeSection === 'stack' && (
             <StackArchitectView
               config={stackConfig}
@@ -280,6 +304,8 @@ export default function App() {
               ownerToken={ownerToken}
               ownerEmail={ownerEmail}
               venture={ventureInput}
+              initialPrompt={oracleSeedPrompt}
+              onConsumeInitialPrompt={() => setOracleSeedPrompt(null)}
               onUpdateVenture={(patch) => setVentureInput((prev) => ({ ...prev, ...patch }))}
               onNavigateOwner={() => setActiveSection('owner')}
               onNavigateSignoff={() => setActiveSection('signoff')}

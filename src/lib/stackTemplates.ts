@@ -1318,8 +1318,9 @@ COMMAND_DECK_HTML = """<!doctype html>
     .panel { background: #111827; border: 1px solid #1e293b; border-radius: 10px; padding: 16px; }
     #log { height: 420px; overflow-y: auto; font-family: ui-monospace, monospace; font-size: 13px; white-space: pre-wrap; line-height: 1.5; }
     .row { display: flex; gap: 8px; margin-top: 12px; }
-    input, button { padding: 10px 12px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: #f8fafc; font-size: 13px; }
+    input, select, button { padding: 10px 12px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: #f8fafc; font-size: 13px; }
     input { flex: 1; }
+    select.chip { padding: 6px 10px; font-size: 12px; border-radius: 6px; background: #1e293b; border-color: #334155; }
     button { background: #1d4ed8; border-color: #1d4ed8; cursor: pointer; font-weight: 600; white-space: nowrap; }
     button.sec { background: #1e293b; border-color: #334155; }
     button.chip { padding: 6px 10px; font-size: 12px; border-radius: 6px; background: #1e293b; border-color: #334155; }
@@ -1330,8 +1331,14 @@ COMMAND_DECK_HTML = """<!doctype html>
 <body>
   <header>
     <strong>AI_Driven_Development — Command Deck</strong>
-    <div style="display:flex;align-items:center;gap:10px;">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
       <span id="ownerStatusPill" style="font-size:12px;color:#94a3b8;">Loading telemetry...</span>
+      <select class="chip" id="voiceProfileSelect" title="Voice persona preset">
+        <option value="auto">VOICE: AUTO</option>
+        <option value="architect">ARCHITECT (0.95p)</option>
+        <option value="quantum_analyst">QUANTUM (1.08p)</option>
+        <option value="ops_guide">OPS GUIDE (1.00p)</option>
+      </select>
       <button class="chip" id="voiceToggleBtn" onclick="toggleVoiceOutput()">VOICE OUT: ON</button>
     </div>
   </header>
@@ -1363,29 +1370,83 @@ COMMAND_DECK_HTML = """<!doctype html>
   </main>
   <script>
     let ownerToken = null;
-    let voiceOutputEnabled = true;
+    class MultiVoiceSpeaker {
+      constructor() {
+        this.voices = [];
+        this.enabled = true;
+        this.loadVoices();
+        if ("speechSynthesis" in window) {
+          window.speechSynthesis.onvoiceschanged = () => this.loadVoices();
+        }
+      }
+
+      loadVoices() {
+        if (!("speechSynthesis" in window)) return;
+        this.voices = window.speechSynthesis.getVoices();
+      }
+
+      pickVoice(preferredNames = [], langPrefix = "en") {
+        for (const name of preferredNames) {
+          const match = this.voices.find((v) => v.name.toLowerCase().includes(name.toLowerCase()));
+          if (match) return match;
+        }
+        return (
+          this.voices.find((v) => v.lang.toLowerCase().startsWith(langPrefix.toLowerCase())) ||
+          this.voices[0] ||
+          null
+        );
+      }
+
+      speak(text, { voiceName = "", preferredNames = [], pitch = 1.0, rate = 1.0 } = {}) {
+        if (!this.enabled || !("speechSynthesis" in window) || !text) return;
+        try {
+          window.speechSynthesis.cancel();
+          const cleaned = text.replace(/[\`*#_]/g, "").slice(0, 600);
+          const utterance = new SpeechSynthesisUtterance(cleaned);
+          const lookup = voiceName ? [voiceName, ...preferredNames] : preferredNames;
+          const chosen = this.pickVoice(lookup);
+          if (chosen) utterance.voice = chosen;
+          utterance.pitch = pitch;
+          utterance.rate = rate;
+          window.speechSynthesis.speak(utterance);
+        } catch (e) {}
+      }
+    }
+
+    const VOICE_PROFILES = {
+      architect: { pitch: 0.95, rate: 1.02, preferredNames: ["Daniel", "Google UK English Male", "Alex"] },
+      quantum_analyst: { pitch: 1.08, rate: 0.98, preferredNames: ["Samantha", "Google US English", "Karen"] },
+      ops_guide: { pitch: 1.0, rate: 1.06, preferredNames: ["Moira", "Google UK English Female", "Victoria"] },
+    };
+
+    const speaker = new MultiVoiceSpeaker();
     let listeningActive = false;
     let recognition = null;
 
-    function speakReply(text) {
-      if (!voiceOutputEnabled || !('speechSynthesis' in window) || !text) return;
-      try {
-        window.speechSynthesis.cancel();
-        const cleanText = text.replace(/[\`*#]/g, '').slice(0, 600);
-        const utterance = new SpeechSynthesisUtterance(cleanText);
-        utterance.rate = 1.03;
-        utterance.pitch = 0.96;
-        window.speechSynthesis.speak(utterance);
-      } catch (e) {}
+    function resolveVoiceProfile(cmdHint) {
+      const selected = document.getElementById("voiceProfileSelect").value;
+      if (selected && selected !== "auto" && VOICE_PROFILES[selected]) {
+        return VOICE_PROFILES[selected];
+      }
+      const lower = (cmdHint || "").toLowerCase();
+      if (lower.startsWith("/quantum")) return VOICE_PROFILES.quantum_analyst;
+      if (lower.startsWith("/build-venture") || lower.startsWith("/mint-key") || lower.startsWith("/signoffs")) {
+        return VOICE_PROFILES.ops_guide;
+      }
+      return VOICE_PROFILES.architect;
+    }
+
+    function speakReply(text, cmdHint = "") {
+      speaker.speak(text, resolveVoiceProfile(cmdHint));
     }
 
     function toggleVoiceOutput() {
-      voiceOutputEnabled = !voiceOutputEnabled;
-      if (!voiceOutputEnabled && 'speechSynthesis' in window) {
+      speaker.enabled = !speaker.enabled;
+      if (!speaker.enabled && 'speechSynthesis' in window) {
         window.speechSynthesis.cancel();
       }
       document.getElementById('voiceToggleBtn').textContent =
-        voiceOutputEnabled ? 'VOICE OUT: ON' : 'VOICE OUT: MUTED';
+        speaker.enabled ? 'VOICE OUT: ON' : 'VOICE OUT: MUTED';
     }
 
     function initSpeechRecognition() {
@@ -1492,7 +1553,7 @@ COMMAND_DECK_HTML = """<!doctype html>
       const data = await res.json();
       const replyText = data.reply || JSON.stringify(data);
       append(replyText);
-      speakReply(replyText);
+      speakReply(replyText, text);
       refresh();
     }
     refresh();

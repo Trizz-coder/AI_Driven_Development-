@@ -77,6 +77,95 @@ interface CommandDeckViewProps {
   onNavigateSignoff: () => void;
 }
 
+type VoiceProfileKey = 'auto' | 'architect' | 'quantum_analyst' | 'ops_guide';
+
+interface VoiceProfilePreset {
+  label: string;
+  pitch: number;
+  rate: number;
+  preferredNames: string[];
+  description: string;
+}
+
+const VOICE_PROFILES: Record<Exclude<VoiceProfileKey, 'auto'>, VoiceProfilePreset> = {
+  architect: {
+    label: 'Architect',
+    pitch: 0.95,
+    rate: 1.02,
+    preferredNames: ['Daniel', 'Google UK English Male', 'Microsoft Guy', 'Alex'],
+    description: 'Measured low cadence for system design & Q&A',
+  },
+  quantum_analyst: {
+    label: 'Quantum Analyst',
+    pitch: 1.08,
+    rate: 0.98,
+    preferredNames: ['Samantha', 'Google US English', 'Microsoft Aria', 'Karen'],
+    description: 'Crisp analytical delivery for /quantum runs',
+  },
+  ops_guide: {
+    label: 'Ops Guide',
+    pitch: 1.0,
+    rate: 1.06,
+    preferredNames: ['Moira', 'Google UK English Female', 'Microsoft Jenny', 'Victoria'],
+    description: 'Brisk operational cadence for ventures, keys & sign-offs',
+  },
+};
+
+class MultiVoiceSpeaker {
+  voices: SpeechSynthesisVoice[] = [];
+  enabled = true;
+
+  loadVoices(): SpeechSynthesisVoice[] {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      this.voices = [];
+      return [];
+    }
+    this.voices = window.speechSynthesis.getVoices();
+    return this.voices;
+  }
+
+  pickVoice(preferredNames: string[] = [], langPrefix = 'en'): SpeechSynthesisVoice | null {
+    for (const name of preferredNames) {
+      const match = this.voices.find((v) =>
+        v.name.toLowerCase().includes(name.toLowerCase())
+      );
+      if (match) return match;
+    }
+    return (
+      this.voices.find((v) =>
+        v.lang.toLowerCase().startsWith(langPrefix.toLowerCase())
+      ) ||
+      this.voices[0] ||
+      null
+    );
+  }
+
+  speak(
+    text: string,
+    opts: { voiceName?: string; preferredNames?: string[]; pitch?: number; rate?: number } = {}
+  ) {
+    if (!this.enabled || typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      return;
+    }
+    const cleaned = text.replace(/[`*#_]/g, '').trim().slice(0, 600);
+    if (!cleaned) return;
+    try {
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(cleaned);
+      const lookup = opts.voiceName
+        ? [opts.voiceName, ...(opts.preferredNames ?? [])]
+        : (opts.preferredNames ?? []);
+      const chosen = this.pickVoice(lookup);
+      if (chosen) utterance.voice = chosen;
+      utterance.pitch = opts.pitch ?? 1.0;
+      utterance.rate = opts.rate ?? 1.0;
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      // Ignore speech synthesis errors
+    }
+  }
+}
+
 const SLASH_REFERENCE = [
   {
     cmd: '/build-venture Name | Niche',
@@ -113,6 +202,9 @@ export function CommandDeckView({
   const [sending, setSending] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [voiceOutputEnabled, setVoiceOutputEnabled] = useState(true);
+  const [voiceProfile, setVoiceProfile] = useState<VoiceProfileKey>('auto');
+  const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [customVoiceName, setCustomVoiceName] = useState('');
   const [isListening, setIsListening] = useState(false);
   const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
   const [messages, setMessages] = useState<ConsoleMessage[]>([
@@ -127,6 +219,11 @@ export function CommandDeckView({
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
+  const speakerRef = useRef<MultiVoiceSpeaker | null>(null);
+
+  if (!speakerRef.current) {
+    speakerRef.current = new MultiVoiceSpeaker();
+  }
 
   const fetchTelemetry = async () => {
     try {
@@ -152,37 +249,64 @@ export function CommandDeckView({
   }, [messages]);
 
   useEffect(() => {
+    const speaker = speakerRef.current;
+    const syncVoices = () => {
+      if (!speaker) return;
+      setAvailableVoices([...speaker.loadVoices()]);
+    };
+    syncVoices();
+
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.addEventListener('voiceschanged', syncVoices);
+    }
+
     return () => {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.removeEventListener('voiceschanged', syncVoices);
+        window.speechSynthesis.cancel();
+      }
       if (recognitionRef.current) {
         recognitionRef.current.stop();
         recognitionRef.current = null;
       }
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-      }
     };
   }, []);
 
-  const speakText = (raw: string) => {
-    if (!voiceOutputEnabled || typeof window === 'undefined' || !('speechSynthesis' in window)) {
-      return;
+  const resolveVoicePreset = (commandHint?: string): VoiceProfilePreset => {
+    if (voiceProfile !== 'auto') {
+      return VOICE_PROFILES[voiceProfile];
     }
-    const clean = raw.replace(/[`*#]/g, '').trim().slice(0, 600);
-    if (!clean) return;
-    try {
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(clean);
-      utterance.rate = 1.03;
-      utterance.pitch = 0.96;
-      window.speechSynthesis.speak(utterance);
-    } catch {
-      // Ignore speech synthesis failures
+    const lower = (commandHint ?? '').toLowerCase();
+    if (lower.startsWith('/quantum')) return VOICE_PROFILES.quantum_analyst;
+    if (
+      lower.startsWith('/build-venture') ||
+      lower.startsWith('/mint-key') ||
+      lower.startsWith('/signoffs')
+    ) {
+      return VOICE_PROFILES.ops_guide;
     }
+    return VOICE_PROFILES.architect;
+  };
+
+  const speakText = (raw: string, commandHint?: string) => {
+    const speaker = speakerRef.current;
+    if (!speaker) return;
+    speaker.enabled = voiceOutputEnabled;
+    const preset = resolveVoicePreset(commandHint);
+    speaker.speak(raw, {
+      voiceName: customVoiceName,
+      preferredNames: preset.preferredNames,
+      pitch: preset.pitch,
+      rate: preset.rate,
+    });
   };
 
   const toggleVoiceOutput = () => {
     setVoiceOutputEnabled((prev) => {
       const next = !prev;
+      if (speakerRef.current) {
+        speakerRef.current.enabled = next;
+      }
       if (!next && typeof window !== 'undefined' && 'speechSynthesis' in window) {
         window.speechSynthesis.cancel();
       }
@@ -247,7 +371,7 @@ export function CommandDeckView({
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         },
       ]);
-      speakText(replyText);
+      speakText(replyText, trimmed);
       await fetchTelemetry();
     } catch (err) {
       setMessages((prev) => [
@@ -603,6 +727,61 @@ export function CommandDeckView({
                   <div className="mt-0.5 text-xs text-slate-600">{item.desc}</div>
                 </button>
               ))}
+            </div>
+          </section>
+
+          <section className="rounded-lg border border-slate-200 bg-white p-5 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-slate-900">Voice Persona & Audio</h2>
+              <button
+                type="button"
+                disabled={!voiceOutputEnabled}
+                onClick={() => {
+                  const active = resolveVoicePreset();
+                  speakText(
+                    `${active.label} voice profile active. Pitch ${active.pitch}, rate ${active.rate}.`
+                  );
+                }}
+                className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Test Voice
+              </button>
+            </div>
+
+            <div>
+              <label htmlFor="voice-profile" className="block text-xs font-medium text-slate-700">
+                Active Voice Profile
+              </label>
+              <select
+                id="voice-profile"
+                value={voiceProfile}
+                onChange={(e) => setVoiceProfile(e.target.value as VoiceProfileKey)}
+                className="mt-1.5 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+              >
+                <option value="auto">Auto (Matched by Command)</option>
+                <option value="architect">Architect (Pitch 0.95 · Rate 1.02)</option>
+                <option value="quantum_analyst">Quantum Analyst (Pitch 1.08 · Rate 0.98)</option>
+                <option value="ops_guide">Ops Guide (Pitch 1.00 · Rate 1.06)</option>
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="browser-voice" className="block text-xs font-medium text-slate-700">
+                System Speech Voice ({availableVoices.length} detected)
+              </label>
+              <select
+                id="browser-voice"
+                value={customVoiceName}
+                onChange={(e) => setCustomVoiceName(e.target.value)}
+                className="mt-1.5 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+              >
+                <option value="">Profile Default Match</option>
+                {availableVoices.map((voice) => (
+                  <option key={`${voice.name}-${voice.lang}`} value={voice.name}>
+                    {voice.name} ({voice.lang})
+                  </option>
+                ))}
+              </select>
             </div>
           </section>
 

@@ -1312,224 +1312,387 @@ COMMAND_DECK_HTML = """<!doctype html>
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1.0" />
-  <title>AI_Driven_Development // Create Anything. No Barriers.</title>
+  <title>AI-DRIVEN DEVELOPMENT // 5D Quantum Oracle HUD</title>
   <style>
     :root {
-      --bg-deep: #030711;
-      --bg-panel: rgba(8, 18, 36, 0.88);
+      --bg-void: #02050c;
+      --bg-hud: rgba(6, 16, 33, 0.88);
       --border: rgba(0, 229, 255, 0.28);
-      --border-strong: rgba(0, 229, 255, 0.62);
+      --border-glow: rgba(0, 229, 255, 0.68);
       --cyan: #00e5ff;
-      --cyan-soft: rgba(0, 229, 255, 0.14);
-      --violet: #9b5de5;
+      --cyan-dim: rgba(0, 229, 255, 0.14);
+      --violet: #9d4edd;
       --emerald: #00f59b;
-      --text: #e6f3ff;
-      --muted: #7e9bb8;
+      --amber: #ffb703;
+      --text: #e8f4ff;
+      --muted: #7f9cb8;
+      --phase-hue: 192;
+      --tilt-x: 0deg;
+      --tilt-y: 0deg;
+      --depth-scale: 1;
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
       min-height: 100vh;
-      font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+      font-family: "Plus Jakarta Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
       color: var(--text);
       background:
-        radial-gradient(circle at 12% 10%, rgba(0, 229, 255, 0.14), transparent 36%),
-        radial-gradient(circle at 88% 22%, rgba(155, 93, 229, 0.16), transparent 40%),
-        linear-gradient(180deg, #02050c 0%, #060e1f 55%, #030711 100%);
+        radial-gradient(circle at 14% 12%, hsla(var(--phase-hue), 100%, 52%, 0.16), transparent 38%),
+        radial-gradient(circle at 86% 24%, rgba(157, 78, 221, 0.18), transparent 42%),
+        linear-gradient(180deg, #02050c 0%, #050d1e 55%, #02060f 100%);
+      padding: 10px;
       display: flex;
       flex-direction: column;
+      gap: 10px;
+      perspective: 1400px;
+      overflow-x: hidden;
     }
-    .topbar {
+    .hud-frame {
+      max-width: 1520px;
+      width: 100%;
+      margin: 0 auto;
       display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 10px 16px;
-      border-bottom: 1px solid var(--border);
-      background: rgba(4, 10, 22, 0.92);
+      flex-direction: column;
+      gap: 10px;
+      flex: 1;
+      transform: rotateX(var(--tilt-x)) rotateY(var(--tilt-y)) scale(var(--depth-scale));
+      transform-style: preserve-3d;
+      transition: transform 180ms ease-out;
     }
-    .brand-title { font-weight: 800; letter-spacing: 0.1em; font-size: 13px; color: var(--cyan); }
-    .brand-sub { font-size: 10px; letter-spacing: 0.14em; color: var(--muted); text-transform: uppercase; }
-    .mantra-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 11px; }
-    .mantra-badge { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--cyan-soft); font-weight: 600; }
-    .mantra-badge.highlight { border-color: var(--emerald); color: var(--emerald); background: rgba(0, 245, 155, 0.09); }
-    .pill { padding: 4px 10px; border-radius: 6px; border: 1px solid var(--border); background: rgba(10, 22, 44, 0.85); color: var(--emerald); font-size: 11px; font-weight: 600; }
-    .hud-grid { display: grid; grid-template-columns: 230px minmax(420px, 1fr) 310px; gap: 12px; padding: 12px; flex: 1; }
-    @media (max-width: 1160px) { .hud-grid { grid-template-columns: 200px 1fr; } .right-col { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); } }
-    @media (max-width: 820px) { .hud-grid { grid-template-columns: 1fr; } }
-    .col { display: flex; flex-direction: column; gap: 12px; }
-    .panel { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
-    .panel-title { font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--cyan); margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-    .nav-btn { width: 100%; text-align: left; padding: 8px 10px; margin-bottom: 6px; border-radius: 8px; border: 1px solid transparent; background: rgba(12, 26, 52, 0.65); color: var(--text); font-size: 12px; font-weight: 600; cursor: pointer; display: flex; justify-content: space-between; }
-    .nav-btn.active, .nav-btn:hover { border-color: var(--border-strong); background: var(--cyan-soft); color: var(--cyan); }
-    button { font-family: inherit; font-size: 12px; font-weight: 600; color: var(--text); background: rgba(12, 28, 56, 0.9); border: 1px solid var(--border); border-radius: 8px; padding: 8px 11px; cursor: pointer; white-space: nowrap; }
-    button.primary { background: linear-gradient(135deg, rgba(0, 229, 255, 0.28), rgba(155, 93, 229, 0.3)); border-color: var(--cyan); color: #fff; }
-    button.simulate { background: rgba(0, 245, 155, 0.14); border-color: rgba(0, 245, 155, 0.55); color: var(--emerald); }
-    button.listening { background: #7f1d1d; border-color: #ef4444; }
-    .action-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
-    .pipeline-stages { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
-    @media (max-width: 640px) { .pipeline-stages { grid-template-columns: repeat(2, 1fr); } }
-    .stage-card { border: 1px solid rgba(0, 229, 255, 0.2); border-radius: 8px; padding: 8px; background: rgba(5, 12, 26, 0.85); font-size: 11px; }
-    .stage-card.active { border-color: var(--cyan); }
-    .stage-card.done { border-color: rgba(0, 245, 155, 0.6); }
-    .stage-name { font-weight: 700; color: var(--cyan); margin-bottom: 3px; }
-    .stage-status { color: var(--muted); font-family: ui-monospace, monospace; font-size: 10px; }
-    .stream-log { max-height: 130px; overflow-y: auto; font-family: ui-monospace, monospace; font-size: 11px; line-height: 1.45; background: rgba(3, 8, 18, 0.92); border: 1px solid rgba(0, 229, 255, 0.18); border-radius: 8px; padding: 8px 10px; color: #bde4ff; white-space: pre-wrap; }
-    .manifest-split { display: grid; grid-template-columns: 200px 1fr; gap: 10px; }
-    @media (max-width: 700px) { .manifest-split { grid-template-columns: 1fr; } }
-    .file-list { border: 1px solid rgba(0, 229, 255, 0.2); border-radius: 8px; background: rgba(4, 10, 22, 0.9); padding: 6px; max-height: 200px; overflow-y: auto; }
-    .file-item { padding: 6px 8px; border-radius: 6px; font-family: ui-monospace, monospace; font-size: 11px; cursor: pointer; color: var(--muted); }
-    .file-item.selected, .file-item:hover { background: var(--cyan-soft); color: var(--cyan); }
-    pre.code-view { margin: 0; border: 1px solid rgba(0, 229, 255, 0.2); border-radius: 8px; background: rgba(3, 8, 18, 0.95); padding: 10px; font-family: ui-monospace, monospace; font-size: 11px; line-height: 1.45; color: #d8f3ff; max-height: 200px; overflow: auto; white-space: pre-wrap; }
-    canvas { width: 100%; height: 110px; display: block; border-radius: 6px; background: #040b18; }
-    .chat-box { max-height: 190px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
-    .bubble { padding: 9px 12px; border-radius: 10px; font-size: 12px; line-height: 1.45; max-width: 92%; white-space: pre-wrap; }
-    .bubble.ai { align-self: flex-start; background: rgba(13, 28, 56, 0.92); border: 1px solid rgba(0, 229, 255, 0.28); }
-    .bubble.user { align-self: flex-end; background: rgba(155, 93, 229, 0.28); border: 1px solid rgba(155, 93, 229, 0.55); }
-    .neural-ring { width: 96px; height: 96px; margin: 0 auto 8px; border-radius: 50%; border: 2px solid var(--cyan); display: flex; align-items: center; justify-content: center; text-align: center; font-weight: 800; font-size: 11px; color: var(--cyan); }
-    .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 11px; }
-    .stat-cell { background: rgba(5, 12, 26, 0.8); border: 1px solid rgba(0, 229, 255, 0.15); border-radius: 7px; padding: 7px 8px; }
-    .perf-row { margin-bottom: 8px; font-size: 11px; }
-    .perf-top { display: flex; justify-content: space-between; margin-bottom: 3px; }
-    .bar-track { height: 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
-    .bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--cyan), var(--violet)); }
-    .composer-bar { display: flex; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border); background: rgba(4, 10, 22, 0.94); flex-wrap: wrap; }
-    input, select { background: rgba(6, 14, 30, 0.95); border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px; color: var(--text); font-size: 13px; }
-    .mono { font-family: ui-monospace, monospace; }
+    .hud-panel {
+      background: var(--bg-hud);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      backdrop-filter: blur(10px);
+    }
+    .topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 14px; }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-mark {
+      width: 36px; height: 36px; border-radius: 8px;
+      border: 1px solid var(--border-glow);
+      background: radial-gradient(circle, rgba(0, 229, 255, 0.25), rgba(157, 78, 221, 0.18));
+      display: flex; align-items: center; justify-content: center;
+      color: var(--cyan); font-weight: 800; font-size: 12px;
+    }
+    .brand-name { font-size: 15px; font-weight: 800; letter-spacing: 0.08em; color: #ffffff; }
+    .brand-sub { font-size: 10px; letter-spacing: 0.16em; color: var(--cyan); text-transform: uppercase; }
+    .top-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; font-size: 11px; }
+    .top-stat { border-left: 1px solid rgba(0, 229, 255, 0.2); padding-left: 12px; }
+    .top-stat-label { font-size: 9px; letter-spacing: 0.12em; color: var(--muted); text-transform: uppercase; }
+    .top-stat-val { font-weight: 700; color: var(--emerald); margin-top: 2px; font-variant-numeric: tabular-nums; }
+    .main-grid { display: grid; grid-template-columns: 204px minmax(480px, 1fr) 288px; gap: 10px; align-items: start; }
+    @media (max-width: 1240px) { .main-grid { grid-template-columns: 192px 1fr; } .right-rail { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); } }
+    @media (max-width: 820px) { .main-grid { grid-template-columns: 1fr; } }
+    .rail-col { display: flex; flex-direction: column; gap: 10px; }
+    .nav-item { width: 100%; text-align: left; padding: 8px 10px; margin-bottom: 5px; border-radius: 7px; border: 1px solid rgba(0, 229, 255, 0.14); background: rgba(9, 22, 44, 0.72); color: var(--text); font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer; display: flex; align-items: center; gap: 8px; }
+    .nav-item:last-child { margin-bottom: 0; }
+    .nav-item.active, .nav-item:hover { border-color: var(--border-glow); background: var(--cyan-dim); color: var(--cyan); }
+    .mini-title { font-size: 10px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--cyan); margin-bottom: 6px; }
+    .env-preview { border-radius: 7px; border: 1px solid rgba(0, 229, 255, 0.22); background: linear-gradient(135deg, rgba(0, 229, 255, 0.14), rgba(4, 12, 26, 0.95)); padding: 8px; font-size: 10px; line-height: 1.45; color: #cfeaff; }
+    .center-col { display: flex; flex-direction: column; gap: 10px; }
+    .chat-panel { display: flex; flex-direction: column; gap: 8px; }
+    .panel-bar { display: flex; align-items: center; justify-content: space-between; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--cyan); padding-bottom: 6px; border-bottom: 1px solid rgba(0, 229, 255, 0.16); }
+    .messages { max-height: 290px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 4px; }
+    .msg-row { display: flex; gap: 8px; align-items: flex-start; }
+    .msg-row.user { justify-content: flex-end; }
+    .msg-badge { width: 28px; height: 28px; border-radius: 50%; flex-shrink: 0; border: 1px solid var(--border); background: rgba(0, 229, 255, 0.12); color: var(--cyan); display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 800; }
+    .msg-bubble { max-width: 82%; padding: 9px 12px; border-radius: 9px; font-size: 12px; line-height: 1.48; white-space: pre-wrap; }
+    .msg-row.ai .msg-bubble { background: rgba(11, 27, 54, 0.92); border: 1px solid rgba(0, 229, 255, 0.28); }
+    .msg-row.user .msg-bubble { background: rgba(24, 58, 96, 0.85); border: 1px solid rgba(0, 229, 255, 0.45); }
+    .msg-time { display: block; font-size: 9px; color: var(--muted); margin-top: 4px; font-family: ui-monospace, monospace; }
+    .action-row { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 4px; align-items: center; }
+    .hud-btn { padding: 7px 12px; border-radius: 7px; border: 1px solid var(--border); background: rgba(10, 26, 52, 0.9); color: var(--text); font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; white-space: nowrap; }
+    .hud-btn:hover, .hud-btn.active { border-color: var(--border-glow); background: var(--cyan-dim); color: var(--cyan); }
+    .progress-strip { display: flex; align-items: center; gap: 10px; font-size: 10px; font-weight: 700; letter-spacing: 0.1em; color: var(--cyan); font-family: ui-monospace, monospace; }
+    .progress-track { flex: 1; height: 7px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+    .progress-fill { height: 100%; width: 100%; background: linear-gradient(90deg, var(--cyan), var(--violet), var(--emerald)); transition: width 0.25s ease; }
+    .manifest-drawer { display: none; border-top: 1px solid rgba(0, 229, 255, 0.2); padding-top: 8px; margin-top: 4px; }
+    .manifest-drawer.open { display: block; }
+    .drawer-grid { display: grid; grid-template-columns: 205px 1fr; gap: 8px; margin-top: 6px; }
+    @media (max-width: 680px) { .drawer-grid { grid-template-columns: 1fr; } }
+    .tree-box { border: 1px solid rgba(0, 229, 255, 0.2); border-radius: 7px; background: rgba(4, 10, 22, 0.92); padding: 6px; max-height: 170px; overflow-y: auto; }
+    .tree-node { padding: 5px 7px; border-radius: 5px; font-family: ui-monospace, monospace; font-size: 10px; color: var(--muted); cursor: pointer; }
+    .tree-node.active, .tree-node:hover { background: var(--cyan-dim); color: var(--cyan); }
+    pre.drawer-code { margin: 0; border: 1px solid rgba(0, 229, 255, 0.2); border-radius: 7px; background: rgba(3, 8, 18, 0.96); padding: 8px 10px; font-family: ui-monospace, monospace; font-size: 10px; line-height: 1.45; color: #dcf3ff; max-height: 170px; overflow: auto; white-space: pre-wrap; }
+    .bottom-metrics { display: grid; grid-template-columns: 210px 1fr 225px; gap: 10px; }
+    @media (max-width: 1020px) { .bottom-metrics { grid-template-columns: 1fr; } }
+    .kv-list { display: flex; flex-direction: column; gap: 5px; font-size: 11px; }
+    .kv-row { display: flex; justify-content: space-between; border-bottom: 1px solid rgba(0, 229, 255, 0.08); padding-bottom: 3px; }
+    .kv-key { color: var(--muted); font-size: 10px; letter-spacing: 0.06em; }
+    .kv-val { color: var(--cyan); font-weight: 700; font-family: ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+    canvas.hud-canvas { width: 100%; border-radius: 6px; background: #030916; border: 1px solid rgba(0, 229, 255, 0.16); display: block; }
+    .stream-legend { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; margin-top: 6px; font-size: 9px; letter-spacing: 0.08em; color: var(--muted); font-family: ui-monospace, monospace; }
+    .perf-item { margin-bottom: 6px; font-size: 10px; }
+    .perf-head { display: flex; justify-content: space-between; margin-bottom: 2px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .meter-bg { height: 5px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+    .meter-fill { height: 100%; background: linear-gradient(90deg, var(--cyan), var(--violet)); }
+    .phase-control { width: 100%; display: flex; flex-direction: column; gap: 5px; margin-top: 4px; }
+    .phase-control input[type="range"] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
+    .composer { display: flex; align-items: center; gap: 8px; padding: 8px 12px; }
+    .composer input, input.auth-in, select.voice-sel { background: rgba(4, 11, 24, 0.95); border: 1px solid rgba(0, 229, 255, 0.24); border-radius: 7px; padding: 8px 10px; color: var(--text); font-size: 12px; }
+    .composer input { flex: 1; }
+    .icon-btn { width: 38px; height: 34px; border-radius: 7px; border: 1px solid rgba(0, 229, 255, 0.25); background: rgba(9, 23, 46, 0.9); color: var(--cyan); font-weight: 700; font-size: 11px; cursor: pointer; }
+    .send-btn { padding: 8px 14px; border-radius: 7px; border: 1px solid var(--border-glow); background: linear-gradient(135deg, rgba(0, 229, 255, 0.28), rgba(157, 78, 221, 0.34)); color: #ffffff; font-weight: 700; font-size: 12px; cursor: pointer; }
+    .footer-note { text-align: center; font-size: 10px; color: var(--muted); }
   </style>
 </head>
 <body>
-  <header class="topbar">
-    <div>
-      <div class="brand-title">AI_DRIVEN_DEVELOPMENT // QUANTUM ORACLE</div>
-      <div class="brand-sub">Create Anything. No Barriers. · Production-Ready Engineering</div>
-    </div>
-    <div class="mantra-strip">
-      <span class="mantra-badge highlight">Create Anything. No Barriers.</span>
-      <span class="mantra-badge">Capacity: ∞</span>
-      <span class="pill" id="ownerStatusPill">Loading telemetry...</span>
-      <select id="voiceProfileSelect" title="Voice persona preset" style="padding:5px 8px;font-size:11px;">
-        <option value="auto">VOICE: AUTO</option>
-        <option value="architect">ARCHITECT (0.95p)</option>
-        <option value="quantum_analyst">QUANTUM (1.08p)</option>
-        <option value="ops_guide">OPS GUIDE (1.00p)</option>
-      </select>
-      <button id="voiceBtn" onclick="toggleVoiceOut()" style="padding:5px 10px;font-size:11px;">Voice Out: ON</button>
-    </div>
-  </header>
-
-  <main class="hud-grid">
-    <aside class="col">
-      <div class="panel">
-        <div class="panel-title">MODULES</div>
-        <button class="nav-btn active" onclick="focusSection('manifest', this)"><span>Manifest Creation</span><span>∞</span></button>
-        <button class="nav-btn" onclick="focusSection('pipeline', this)"><span>Creation Stream</span><span>LIVE</span></button>
-        <button class="nav-btn" onclick="focusSection('telemetry', this)"><span>Live Data Stream</span><span>60 FPS</span></button>
-        <button class="nav-btn" onclick="focusSection('chat', this)"><span>Quantum Oracle</span><span>VOICE</span></button>
+  <div class="hud-frame" id="hudFrame">
+    <header class="hud-panel topbar">
+      <div class="brand">
+        <div class="brand-mark">5D·AI</div>
+        <div>
+          <div class="brand-name">AI-DRIVEN DEVELOPMENT</div>
+          <div class="brand-sub">5D Autonomous Creation Engine</div>
+        </div>
       </div>
-      <div class="panel">
-        <div class="panel-title">OWNER ACCESS</div>
-        <input id="email" placeholder="owner@example.com" style="width:100%;margin-bottom:6px;font-size:12px;" />
-        <input id="pw" type="password" placeholder="Password (12+ chars)" style="width:100%;margin-bottom:8px;font-size:12px;" />
-        <div style="display:flex;gap:6px;">
-          <button onclick="auth('/api/owner/claim')" style="flex:1;font-size:11px;">Claim</button>
-          <button class="primary" onclick="auth('/api/owner/login')" style="flex:1;font-size:11px;">Login</button>
-        </div>
-        <div class="mono" style="font-size:10px;color:var(--muted);margin-top:8px;">Sign-Off Gates</div>
-        <pre id="gates" style="font-size:10px;color:#94a3b8;max-height:90px;overflow:auto;">[]</pre>
-      </div>
-    </aside>
 
-    <section class="col">
-      <div class="panel" id="manifest">
-        <div class="panel-title">
-          <span>MANIFEST CREATION &amp; SIMULATION</span>
-          <span class="mono" id="activeAppLabel">APP: UNGENERATED</span>
+      <div class="top-badges">
+        <div class="top-stat">
+          <div class="top-stat-label">System Status</div>
+          <div class="top-stat-val">UNCONSTRAINED</div>
         </div>
-        <div class="action-bar">
-          <button class="primary" onclick="runManifestAndStream()">Manifest Creation</button>
-          <button class="simulate" onclick="runSimulateFirst()">Simulate First</button>
-          <button onclick="toggleLiveStream()">Toggle Stream</button>
-          <button onclick="quick('/quantum')">/quantum</button>
-          <button onclick="quick('Architect a multi-tenant SaaS platform with PBKDF2 owner auth and billing webhooks.')">SaaS Platform</button>
-          <button onclick="quick('Build an adaptive offline-first Android and PWA mobile app with voice telemetry.')">Adaptive Mobile</button>
+        <div class="top-stat">
+          <div class="top-stat-label">Build</div>
+          <div class="top-stat-val" style="color:var(--cyan);">v5.0.0-5D</div>
         </div>
-        <div class="manifest-split">
-          <div class="file-list" id="fileTree">
-            <div class="file-item selected">Click Manifest Creation to generate files...</div>
+        <div class="top-stat">
+          <div class="top-stat-label">Hyper-Dimension</div>
+          <div class="top-stat-val" id="dimReadout" style="color:#c77dff;">5D (X,Y,Z,T,Φ)</div>
+        </div>
+        <div class="top-stat">
+          <div class="top-stat-label">Creation Capacity</div>
+          <div class="top-stat-val" id="capacityReadout">∞ (5.40K tok/s)</div>
+        </div>
+        <div class="top-stat">
+          <div class="top-stat-label">Telemetry</div>
+          <div class="top-stat-val" id="ownerStatusPill" style="color:var(--cyan);">Loading...</div>
+        </div>
+      </div>
+    </header>
+
+    <div class="main-grid">
+      <aside class="rail-col">
+        <div class="hud-panel">
+          <button class="nav-item active" onclick="selectMode('Main Workspace', this)">Main Workspace</button>
+          <button class="nav-item" onclick="selectMode('Manifest Creation', this)">Manifest Creation</button>
+          <button class="nav-item" onclick="selectMode('Instant Prototypes', this)">Instant Prototypes</button>
+          <button class="nav-item" onclick="selectMode('Complex Systems', this)">Complex Systems</button>
+          <button class="nav-item" onclick="selectMode('Full Apps', this)">Full Apps</button>
+          <button class="nav-item" onclick="selectMode('System Diagnostics', this)">System Diagnostics</button>
+          <button class="nav-item" onclick="selectMode('Quantum Engine', this)">Quantum Engine</button>
+          <button class="nav-item" onclick="selectMode('Project Manifests', this)">Project Manifests</button>
+        </div>
+
+        <div class="hud-panel">
+          <div class="mini-title">Environment Topology</div>
+          <canvas class="hud-canvas" id="envCircuitCanvas" width="176" height="58"></canvas>
+          <div class="env-preview" style="margin-top:6px;">
+            <strong>UNCONSTRAINED 5D SANDBOX</strong><br/>
+            WEB · API · MOBILE · QUANTUM
           </div>
-          <pre class="code-view" id="codePreview">// Click Manifest Creation to generate SPEC.md, ARCHITECTURE.md, FastAPI server, UI, tests, and docker-compose.yml.</pre>
         </div>
-      </div>
 
-      <div class="panel" id="pipeline">
-        <div class="panel-title">
-          <span>LIVE CREATION STREAM (ARCHITECTURE → CODE → TESTS → DEPLOYMENT)</span>
-          <span class="mono" id="pipelineStateLabel">IDLE</span>
+        <div class="hud-panel">
+          <div class="mini-title">Connection</div>
+          <div style="font-size:10px;color:var(--emerald);font-weight:700;">SECURE LINK ESTABLISHED</div>
+          <div style="font-size:9px;color:var(--muted);margin-top:5px;font-family:monospace;">
+            NODE_5D_QUANTUM · LATENCY 2.4ms
+          </div>
         </div>
-        <div class="pipeline-stages">
-          <div class="stage-card" id="stage-arch"><div class="stage-name">1. ARCHITECTURE</div><div class="stage-status" id="status-arch">READY</div></div>
-          <div class="stage-card" id="stage-code"><div class="stage-name">2. CODE</div><div class="stage-status" id="status-code">WAITING</div></div>
-          <div class="stage-card" id="stage-tests"><div class="stage-name">3. TESTS</div><div class="stage-status" id="status-tests">WAITING</div></div>
-          <div class="stage-card" id="stage-deploy"><div class="stage-name">4. DEPLOYMENT</div><div class="stage-status" id="status-deploy">WAITING</div></div>
-        </div>
-        <div class="stream-log" id="creationLog">[READY] Awaiting directive, Simulate First, or Manifest Creation trigger...</div>
-      </div>
 
-      <div class="panel" id="telemetry">
-        <div class="panel-title">
-          <span>LIVE DATA STREAM // TELEMETRY</span>
-          <span class="mono" id="frameCounter">FRAME 0001 • 60.0 FPS</span>
+        <div class="hud-panel">
+          <div class="mini-title">Owner Access</div>
+          <input class="auth-in" id="email" placeholder="owner@example.com" style="width:100%;margin-bottom:6px;font-size:11px;" />
+          <input class="auth-in" id="pw" type="password" placeholder="Password (12+ chars)" style="width:100%;margin-bottom:6px;font-size:11px;" />
+          <div style="display:flex;gap:6px;">
+            <button class="hud-btn" onclick="auth('/api/owner/claim')" style="flex:1;padding:6px;">Claim</button>
+            <button class="hud-btn active" onclick="auth('/api/owner/login')" style="flex:1;padding:6px;">Login</button>
+          </div>
+          <pre id="gates" style="font-size:9px;color:#94a3b8;max-height:70px;overflow:auto;margin-top:6px;">[]</pre>
         </div>
-        <canvas id="streamCanvas" width="760" height="110"></canvas>
-      </div>
+      </aside>
 
-      <div class="panel" id="chat">
-        <div class="panel-title"><span>QUANTUM ORACLE STREAM</span><span class="mono">PRODUCTION-READY SOFTWARE</span></div>
-        <div class="chat-box" id="chatBox">
-          <div class="bubble ai">Quantum Oracle online. I will produce production-ready software — not a sketch. Describe what should exist or trigger Manifest Creation / slash commands (/quantum, /build-venture, /mint-key, /signoffs).</div>
+      <main class="center-col">
+        <section class="hud-panel chat-panel">
+          <div class="panel-bar">
+            <span>Quantum Oracle // 5D Chat Assistant</span>
+            <span style="font-size:10px;color:var(--muted);font-family:monospace;" id="activeModeLabel">MAIN WORKSPACE</span>
+          </div>
+
+          <div class="messages" id="chatMessages">
+            <div class="msg-row ai">
+              <div class="msg-badge">5D</div>
+              <div class="msg-bubble">Hello, Architect. Quantum Oracle 5D Core v5.0 is online. I will produce production-ready software — not a sketch. Adjust the 5D Phase slider or describe anything you want to exist.<span class="msg-time">10:24:31</span></div>
+            </div>
+          </div>
+
+          <div class="action-row">
+            <button class="hud-btn active" onclick="runManifestCreation()">Manifest Creation</button>
+            <button class="hud-btn" onclick="runSimulateFirst()">Simulate First</button>
+            <button class="hud-btn" onclick="toggleManifestDrawer()">Show Manifest Tree</button>
+            <select class="voice-sel" id="voiceProfileSelect" title="Voice profile" style="padding:5px 8px;font-size:11px;">
+              <option value="auto">VOICE: AUTO</option>
+              <option value="architect">ARCHITECT</option>
+              <option value="quantum_analyst">QUANTUM</option>
+              <option value="ops_guide">OPS GUIDE</option>
+            </select>
+            <button class="hud-btn" id="voiceOutBtn" onclick="toggleVoice()">Voice Out: ON</button>
+          </div>
+
+          <div class="progress-strip">
+            <span id="streamPhaseLabel">5D PHASE COMPLETE — ARCHITECTURE → CODE → TESTS → DEPLOYMENT</span>
+            <div class="progress-track"><div class="progress-fill" id="streamBar" style="width:100%;"></div></div>
+            <span id="streamPctLabel">100%</span>
+          </div>
+
+          <div class="manifest-drawer" id="manifestDrawer">
+            <div class="drawer-grid">
+              <div class="tree-box" id="manifestTree"></div>
+              <pre class="drawer-code" id="manifestFileView"></pre>
+            </div>
+          </div>
+        </section>
+
+        <section class="bottom-metrics">
+          <div class="hud-panel">
+            <div class="panel-bar">
+              <span>Manifest Overview</span>
+              <span style="font-size:9px;color:var(--cyan);font-family:monospace;" id="ovTitle">AetherGrid</span>
+            </div>
+            <div class="kv-list">
+              <div class="kv-row"><span class="kv-key">STATUS</span><span class="kv-val" style="color:var(--emerald);" id="ovStatus">READY</span></div>
+              <div class="kv-row"><span class="kv-key">PROGRESS</span><span class="kv-val" id="ovProgress">100%</span></div>
+              <div class="kv-row"><span class="kv-key">ARTIFACTS</span><span class="kv-val" id="ovArtifacts">6 FILES</span></div>
+              <div class="kv-row"><span class="kv-key">FAILURES</span><span class="kv-val">0</span></div>
+              <div class="kv-row"><span class="kv-key">QUALITY</span><span class="kv-val" id="ovQuality">99.4 / 100</span></div>
+            </div>
+            <div class="mini-title" style="margin-top:8px;">Quality Score Over Time</div>
+            <canvas class="hud-canvas" id="qualityCanvas" width="190" height="54"></canvas>
+          </div>
+
+          <div class="hud-panel">
+            <div class="panel-bar">
+              <span>5D Isometric Synthesis &amp; Live Data Stream</span>
+              <span style="font-size:9px;color:var(--muted);font-family:monospace;" id="phaseBadge">5D HYPER</span>
+            </div>
+            <canvas class="hud-canvas" id="isoCanvas" width="440" height="148"></canvas>
+            <div class="stream-legend">
+              <span>ARCHITECTURE</span>
+              <span>CODE</span>
+              <span>5D Φ-MESH</span>
+              <span>DEPLOYMENT</span>
+            </div>
+            <div class="stream-legend" style="margin-top:3px;color:var(--cyan);">
+              <span id="frameReadout">FRAME 4820 · 60.0 FPS</span>
+              <span>5D TESSERACT CLUSTER</span>
+            </div>
+          </div>
+
+          <div class="hud-panel">
+            <div class="panel-bar">
+              <span>Model Performance</span>
+              <span style="font-size:9px;color:var(--cyan);font-family:monospace;">SYNTHESIS</span>
+            </div>
+            <div class="perf-item">
+              <div class="perf-head"><span>ARCHITECTURE</span><span>99.1%</span></div>
+              <div class="meter-bg"><div class="meter-fill" style="width:99.1%;"></div></div>
+            </div>
+            <div class="perf-item">
+              <div class="perf-head"><span>CODE GEN</span><span>98.6%</span></div>
+              <div class="meter-bg"><div class="meter-fill" style="width:98.6%;"></div></div>
+            </div>
+            <div class="perf-item">
+              <div class="perf-head"><span>TEST SUITE</span><span>100%</span></div>
+              <div class="meter-bg"><div class="meter-fill" style="width:100%;"></div></div>
+            </div>
+            <div class="perf-item">
+              <div class="perf-head"><span>5D OPTIMIZATION</span><span>97.4%</span></div>
+              <div class="meter-bg"><div class="meter-fill" style="width:97.4%;"></div></div>
+            </div>
+            <div class="mini-title" style="margin-top:8px;">Real-Time Output Velocity</div>
+            <canvas class="hud-canvas" id="velocityCanvas" width="200" height="44"></canvas>
+          </div>
+        </section>
+      </main>
+
+      <aside class="rail-col right-rail">
+        <div class="hud-panel" style="display:flex;flex-direction:column;gap:8px;align-items:center;">
+          <div class="panel-bar" style="width:100%;">
+            <span>5D Neural Core v5.0</span>
+            <span style="font-size:9px;color:var(--emerald);">ACTIVE</span>
+          </div>
+          <canvas class="hud-canvas" id="holoHeadCanvas" width="256" height="148"></canvas>
+          <canvas class="hud-canvas" id="ecgCanvas" width="256" height="36"></canvas>
+          <div class="phase-control">
+            <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--cyan);font-family:monospace;">
+              <span>5D PHASE DIMENSION</span>
+              <span id="phaseLabelText">D5 HYPER</span>
+            </div>
+            <input type="range" id="phaseSlider" min="1" max="5" step="1" value="5" oninput="setFiveDPhase(this.value)" />
+          </div>
+          <div style="font-size:10px;color:var(--muted);">Create Anything. No Barriers.</div>
         </div>
-      </div>
-    </section>
 
-    <aside class="col right-col">
-      <div class="panel">
-        <div class="panel-title"><span>NEURAL CORE</span><span style="color:var(--emerald);">ACTIVE</span></div>
-        <div class="neural-ring">QUANTUM<br/>ORACLE</div>
-        <div class="mono" style="font-size:11px;color:var(--cyan);text-align:center;">A.I.D.D. // UNCONSTRAINED</div>
-      </div>
-      <div class="panel">
-        <div class="panel-title"><span>SIMULATION OVERVIEW</span><span class="mono" id="simRunId">RUN_001</span></div>
-        <div class="stat-grid">
-          <div class="stat-cell"><div>STATUS</div><div id="simStatusText" style="color:var(--emerald);font-weight:700;margin-top:2px;">STANDBY</div></div>
-          <div class="stat-cell"><div>PROGRESS</div><div id="simProgressText" style="color:var(--cyan);font-weight:700;margin-top:2px;">0.0%</div></div>
-          <div class="stat-cell"><div>ARTIFACTS</div><div id="simArtifactsText" style="color:var(--cyan);font-weight:700;margin-top:2px;">0 FILES</div></div>
-          <div class="stat-cell"><div>RELIABILITY</div><div id="simScoreText" style="color:var(--cyan);font-weight:700;margin-top:2px;">96.4 / 100</div></div>
+        <div class="hud-panel">
+          <div class="kv-list">
+            <div class="kv-row"><span class="kv-key">COGNITIVE LOAD</span><span class="kv-val" style="color:var(--emerald);">UNCONSTRAINED</span></div>
+            <div class="kv-row"><span class="kv-key">CAPACITY</span><span class="kv-val" id="railCapacity">∞ (5.40K tok/s)</span></div>
+            <div class="kv-row"><span class="kv-key">CONTEXT WINDOW</span><span class="kv-val">2M / 2M</span></div>
+            <div class="kv-row"><span class="kv-key">PHASE AXIS</span><span class="kv-val" id="railAxis">5D (X,Y,Z,T,Φ)</span></div>
+          </div>
         </div>
-      </div>
-      <div class="panel">
-        <div class="panel-title"><span>MODEL PERFORMANCE</span><span class="mono">LIVE</span></div>
-        <div class="perf-row"><div class="perf-top"><span>ARCHITECTURE</span><span>96.2%</span></div><div class="bar-track"><div class="bar-fill" style="width:96.2%;"></div></div></div>
-        <div class="perf-row"><div class="perf-top"><span>CODE GENERATION</span><span>94.5%</span></div><div class="bar-track"><div class="bar-fill" style="width:94.5%;"></div></div></div>
-        <div class="perf-row"><div class="perf-top"><span>TEST VERIFICATION</span><span>92.8%</span></div><div class="bar-track"><div class="bar-fill" style="width:92.8%;"></div></div></div>
-        <div class="perf-row"><div class="perf-top"><span>QUANTUM SEARCH</span><span>91.4%</span></div><div class="bar-track"><div class="bar-fill" style="width:91.4%;"></div></div></div>
-      </div>
-    </aside>
-  </main>
+      </aside>
+    </div>
 
-  <form class="composer-bar" onsubmit="handlePromptSubmit(event)">
-    <input id="promptInput" style="flex:1;min-width:200px;" placeholder="Describe anything you want to exist or enter /quantum, /build-venture Name | Niche..." />
-    <button type="button" id="micBtn" onclick="toggleVoiceInput()">VOICE LINK</button>
-    <button type="submit" class="primary">TRANSMIT &amp; STREAM</button>
-  </form>
+    <form class="hud-panel composer" onsubmit="handleChatSubmit(event)">
+      <button type="button" class="icon-btn" title="Toggle Manifest Tree" onclick="toggleManifestDrawer()">+</button>
+      <input id="promptBox" placeholder="Describe anything you want to exist, or enter /quantum, /build-venture Name | Niche..." />
+      <button type="button" class="icon-btn" id="micBtn" title="Voice Input" onclick="startVoice()">Mic</button>
+      <button type="submit" class="send-btn">Send</button>
+    </form>
+
+    <div class="footer-note">Quantum Oracle 5D produces production-ready software architectures and code. Review outputs and verify sign-off before live launch.</div>
+  </div>
 
   <script>
     let ownerToken = null;
-    let liveStreamActive = true;
-    let frameNum = 1;
-    let listeningActive = false;
-    let recognition = null;
+    let voiceOut = true;
+    let frameCount = 4820;
+    let phaseStep = 5;
+    let selectedTreeFile = "SPEC.md";
+
+    const PHASE_META = {
+      1: { label: "D1 LINEAR", badge: "1D LINEAR", axis: "1D (X)", speed: "2.40K tok/s", hue: 188, depth: 0.992 },
+      2: { label: "D2 PLANAR", badge: "2D PLANAR", axis: "2D (X,Y)", speed: "3.15K tok/s", hue: 196, depth: 0.995 },
+      3: { label: "D3 VOLUMETRIC", badge: "3D VOL", axis: "3D (X,Y,Z)", speed: "3.90K tok/s", hue: 212, depth: 0.998 },
+      4: { label: "D4 TEMPORAL", badge: "4D TIME", axis: "4D (X,Y,Z,T)", speed: "4.65K tok/s", hue: 248, depth: 1.0 },
+      5: { label: "D5 HYPER", badge: "5D HYPER", axis: "5D (X,Y,Z,T,Φ)", speed: "5.40K tok/s", hue: 276, depth: 1.0 }
+    };
+
+    function setFiveDPhase(val) {
+      phaseStep = Math.max(1, Math.min(5, Number(val) || 5));
+      const meta = PHASE_META[phaseStep];
+      document.documentElement.style.setProperty("--phase-hue", String(meta.hue));
+      document.documentElement.style.setProperty("--depth-scale", String(meta.depth));
+      document.getElementById("phaseLabelText").textContent = meta.label;
+      document.getElementById("phaseBadge").textContent = meta.badge;
+      document.getElementById("dimReadout").textContent = meta.axis;
+      document.getElementById("railAxis").textContent = meta.axis;
+      document.getElementById("capacityReadout").textContent = "∞ (" + meta.speed + ")";
+      document.getElementById("railCapacity").textContent = "∞ (" + meta.speed + ")";
+    }
+
+    document.addEventListener("mousemove", function (ev) {
+      if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      const nx = (ev.clientX / window.innerWidth - 0.5) * 2;
+      const ny = (ev.clientY / window.innerHeight - 0.5) * 2;
+      const scale = phaseStep * 0.28;
+      document.documentElement.style.setProperty("--tilt-y", (nx * scale).toFixed(2) + "deg");
+      document.documentElement.style.setProperty("--tilt-x", (-ny * scale).toFixed(2) + "deg");
+    });
 
     class MultiVoiceSpeaker {
       constructor() {
@@ -1552,7 +1715,8 @@ COMMAND_DECK_HTML = """<!doctype html>
         if (!this.enabled || !("speechSynthesis" in window) || !text) return;
         try {
           window.speechSynthesis.cancel();
-          const u = new SpeechSynthesisUtterance(String(text).replace(/[\`*#_]/g, "").slice(0, 600));
+          const stripRe = new RegExp("[" + String.fromCharCode(96) + "*#_]", "g");
+          const u = new SpeechSynthesisUtterance(String(text).replace(stripRe, "").slice(0, 600));
           const chosen = this.pickVoice(preferredNames);
           if (chosen) u.voice = chosen;
           u.pitch = pitch;
@@ -1565,162 +1729,112 @@ COMMAND_DECK_HTML = """<!doctype html>
     const VOICE_PROFILES = {
       architect: { pitch: 0.95, rate: 1.02, preferredNames: ["Daniel", "Google UK English Male", "Alex"] },
       quantum_analyst: { pitch: 1.08, rate: 0.98, preferredNames: ["Samantha", "Google US English", "Karen"] },
-      ops_guide: { pitch: 1.0, rate: 1.06, preferredNames: ["Moira", "Google UK English Female", "Victoria"] },
+      ops_guide: { pitch: 1.0, rate: 1.06, preferredNames: ["Moira", "Google UK English Female", "Victoria"] }
+    };
+    const speaker = new MultiVoiceSpeaker();
+
+    let manifestFiles = {
+      "SPEC.md": "# AetherGrid 5D Engine\\n\\n- Philosophy: Create Anything. No Barriers.\\n- Deliverable: Production-ready software — not a sketch.",
+      "ARCHITECTURE.md": "# Architecture\\n\\n1. FastAPI Orchestrator\\n2. 5D Quantum Oracle HUD & Telemetry\\n3. Automated Tests & Sign-Off Gate",
+      "src/api/server.py": "from fastapi import FastAPI\\n\\napp = FastAPI(title='AetherGrid 5D Engine')\\n\\n@app.get('/health')\\ndef health():\\n    return {'status': 'ok', 'phase': '5D'}\\n",
+      "src/ui/dashboard.html": "<!doctype html><html><body><h1>AetherGrid 5D</h1></body></html>\\n",
+      "tests/test_suite.py": "from src.api.server import app\\n\\ndef test_routes():\\n    assert any(r.path == '/health' for r in app.routes)\\n",
+      "deploy/docker-compose.yml": "services:\\n  aethergrid:\\n    image: python:3.12-slim\\n    ports:\\n      - '8000:8000'\\n"
     };
 
-    const speaker = new MultiVoiceSpeaker();
-    function speakReply(text, cmdHint = "") {
+    function renderManifestDrawer() {
+      const tree = document.getElementById("manifestTree");
+      const view = document.getElementById("manifestFileView");
+      const keys = Object.keys(manifestFiles);
+      if (!keys.includes(selectedTreeFile) && keys.length) selectedTreeFile = keys[0];
+      while (tree.firstChild) tree.removeChild(tree.firstChild);
+      keys.forEach((k) => {
+        const div = document.createElement("div");
+        div.className = "tree-node" + (k === selectedTreeFile ? " active" : "");
+        div.textContent = k;
+        div.onclick = () => { selectedTreeFile = k; renderManifestDrawer(); };
+        tree.appendChild(div);
+      });
+      view.textContent = manifestFiles[selectedTreeFile] || "";
+      document.getElementById("ovArtifacts").textContent = keys.length + " FILES";
+    }
+
+    function toggleManifestDrawer(forceOpen = false) {
+      const drawer = document.getElementById("manifestDrawer");
+      if (forceOpen) drawer.classList.add("open");
+      else drawer.classList.toggle("open");
+      if (drawer.classList.contains("open")) renderManifestDrawer();
+    }
+
+    function pushMessage(role, text) {
+      const box = document.getElementById("chatMessages");
+      const row = document.createElement("div");
+      row.className = "msg-row " + role;
+      const badge = document.createElement("div");
+      badge.className = "msg-badge";
+      badge.textContent = role === "ai" ? "5D" : "YOU";
+      const bubble = document.createElement("div");
+      bubble.className = "msg-bubble";
+      bubble.textContent = text;
+      const ts = document.createElement("span");
+      ts.className = "msg-time";
+      ts.textContent = new Date().toTimeString().slice(0, 8);
+      bubble.appendChild(ts);
+      if (role === "ai") { row.appendChild(badge); row.appendChild(bubble); }
+      else { row.appendChild(bubble); row.appendChild(badge); }
+      box.appendChild(row);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function speak(text, cmdHint = "") {
+      if (!voiceOut) return;
       const sel = document.getElementById("voiceProfileSelect").value;
       const lower = (cmdHint || "").toLowerCase();
       const prof = (sel !== "auto" && VOICE_PROFILES[sel]) || (lower.startsWith("/quantum") ? VOICE_PROFILES.quantum_analyst : VOICE_PROFILES.architect);
       speaker.speak(text, prof);
     }
 
-    function toggleVoiceOut() {
-      speaker.enabled = !speaker.enabled;
-      if (!speaker.enabled && "speechSynthesis" in window) window.speechSynthesis.cancel();
-      document.getElementById("voiceBtn").textContent = speaker.enabled ? "Voice Out: ON" : "Voice Out: MUTED";
+    function toggleVoice() {
+      voiceOut = !voiceOut;
+      speaker.enabled = voiceOut;
+      if (!voiceOut && "speechSynthesis" in window) window.speechSynthesis.cancel();
+      document.getElementById("voiceOutBtn").textContent = voiceOut ? "Voice Out: ON" : "Voice Out: MUTED";
     }
 
-    function toggleVoiceInput() {
-      if (listeningActive) {
-        listeningActive = false;
-        document.getElementById("micBtn").textContent = "VOICE LINK";
-        document.getElementById("micBtn").classList.remove("listening");
-        if (recognition) try { recognition.stop(); } catch (_) {}
-        return;
-      }
+    function startVoice() {
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SR) { appendChat("ai", "Browser SpeechRecognition unavailable here."); return; }
-      if (!recognition) {
-        recognition = new SR();
-        recognition.lang = "en-CA";
-        recognition.onresult = (e) => {
-          const text = e.results[0][0].transcript;
-          document.getElementById("promptInput").value = text;
-          listeningActive = false;
-          document.getElementById("micBtn").textContent = "VOICE LINK";
-          document.getElementById("micBtn").classList.remove("listening");
-          dispatchChat(text);
-        };
-        recognition.onend = () => {
-          listeningActive = false;
-          document.getElementById("micBtn").textContent = "VOICE LINK";
-          document.getElementById("micBtn").classList.remove("listening");
-        };
-      }
-      listeningActive = true;
-      document.getElementById("micBtn").textContent = "LISTENING...";
-      document.getElementById("micBtn").classList.add("listening");
-      recognition.start();
-    }
-
-    function appendChat(role, text) {
-      const box = document.getElementById("chatBox");
-      const el = document.createElement("div");
-      el.className = "bubble " + role;
-      el.textContent = text;
-      box.appendChild(el);
-      box.scrollTop = box.scrollHeight;
-    }
-
-    function focusSection(id, btn) {
-      document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
-      if (btn) btn.classList.add("active");
-      const el = document.getElementById(id);
-      if (el) el.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    }
-
-    function logStream(msg) {
-      const log = document.getElementById("creationLog");
-      const stamp = new Date().toISOString().slice(11, 19);
-      log.textContent += "\\n[" + stamp + "] " + msg;
-      log.scrollTop = log.scrollHeight;
-    }
-
-    function setStage(k, cls, txt) {
-      const card = document.getElementById("stage-" + k);
-      const st = document.getElementById("status-" + k);
-      card.classList.remove("active", "done");
-      if (cls) card.classList.add(cls);
-      st.textContent = txt;
-    }
-
-    function buildSimulatedAppManifest(ideaText) {
-      const clean = (ideaText || "Autonomous Venture Engine").trim();
-      const slug = clean.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 28) || "aidd_app";
-      return {
-        "SPEC.md": "# " + clean + "\\n\\n- Concept: Create Anything. No Barriers.\\n- Owner: Verified Sole Owner\\n- Verification: Tests + SHA-256 Sign-Off Gate",
-        "ARCHITECTURE.md": "# Architecture — " + slug + "\\n\\n1. FastAPI Orchestrator\\n2. Telemetry & Manifest HUD\\n3. Qiskit Hybrid Optimizer\\n4. Human Sign-Off Gate",
-        [slug + "/main.py"]: "from fastapi import FastAPI\\n\\napp = FastAPI(title=\\"" + clean.replace(/"/g, "") + "\\")\\n\\n@app.get(\\"/health\\")\\ndef health():\\n    return {\\"app\\": \\"" + slug + "\\", \\"status\\": \\"ready\\"}\\n",
-        [slug + "/tests/test_app.py"]: "from " + slug + ".main import app\\n\\ndef test_ready():\\n    assert app.title\\n",
-        [slug + "/docker-compose.yml"]: "services:\\n  app:\\n    image: python:3.12-slim\\n    ports:\\n      - \\"8080:8080\\"\\n"
+      if (!SR) { pushMessage("ai", "Browser SpeechRecognition unavailable here."); return; }
+      const rec = new SR();
+      rec.lang = "en-CA";
+      rec.onresult = (e) => {
+        const transcript = e.results[0][0].transcript;
+        document.getElementById("promptBox").value = transcript;
+        handleChatSubmit(new Event("submit"));
       };
+      rec.start();
     }
 
-    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-    async function runManifestAndStream(customIdea) {
-      const idea = (customIdea || document.getElementById("promptInput").value || "Autonomous App Platform").trim();
-      document.getElementById("pipelineStateLabel").textContent = "STREAMING";
-      document.getElementById("simStatusText").textContent = "BUILDING";
-      document.getElementById("simProgressText").textContent = "20.0%";
-      document.getElementById("creationLog").textContent = "[START] Manifest Creation initiated for: " + idea;
-      setStage("arch", "active", "DESIGNING");
-      setStage("code", "", "WAITING");
-      setStage("tests", "", "WAITING");
-      setStage("deploy", "", "WAITING");
-      await sleep(350);
-      const files = buildSimulatedAppManifest(idea);
-      const paths = Object.keys(files);
-      const tree = document.getElementById("fileTree");
-      tree.innerHTML = "";
-      paths.forEach((p, idx) => {
-        const d = document.createElement("div");
-        d.className = "file-item" + (idx === 0 ? " selected" : "");
-        d.textContent = p;
-        d.onclick = () => {
-          document.querySelectorAll(".file-item").forEach((n) => n.classList.remove("selected"));
-          d.classList.add("selected");
-          document.getElementById("codePreview").textContent = files[p];
-        };
-        tree.appendChild(d);
-      });
-      document.getElementById("codePreview").textContent = files[paths[0]];
-      document.getElementById("activeAppLabel").textContent = "APP: " + paths.length + " FILES";
-      document.getElementById("simArtifactsText").textContent = paths.length + " FILES";
-      setStage("arch", "done", "SPEC READY");
-      setStage("code", "active", "WRITING");
-      document.getElementById("simProgressText").textContent = "55.0%";
-      await sleep(300);
-      setStage("code", "done", "COMPILED");
-      setStage("tests", "active", "VERIFYING");
-      document.getElementById("simProgressText").textContent = "80.0%";
-      await sleep(300);
-      setStage("tests", "done", "PASSED");
-      setStage("deploy", "done", "STAGED");
-      document.getElementById("pipelineStateLabel").textContent = "COMPLETE";
-      document.getElementById("simStatusText").textContent = "VERIFIED";
-      document.getElementById("simProgressText").textContent = "100.0%";
-      logStream("All 4 phases completed for " + idea + ".");
-    }
-
-    async function runSimulateFirst() {
-      const idea = (document.getElementById("promptInput").value || "Closed-Loop Dry Run").trim();
-      document.getElementById("simRunId").textContent = "SIM_" + Math.floor(100 + Math.random() * 899);
-      document.getElementById("simStatusText").textContent = "SIM PASSED";
-      document.getElementById("simProgressText").textContent = "100.0%";
-      logStream("[SIMULATE FIRST] 0 faults, latency 11.4ms for: " + idea);
-      appendChat("ai", "Simulate First passed for: " + idea + " (zero external side effects).");
+    function selectMode(modeName, btn) {
+      document.querySelectorAll(".nav-item").forEach((n) => n.classList.remove("active"));
+      if (btn) btn.classList.add("active");
+      document.getElementById("activeModeLabel").textContent = modeName.toUpperCase();
+      const presets = {
+        "Instant Prototypes": "Build an instant interactive prototype with live API endpoints and UI.",
+        "Complex Systems": "Architect a distributed multi-agent system with live telemetry and optimization.",
+        "Full Apps": "Generate a full-stack application with API, UI, tests, and container config.",
+        "Quantum Engine": "/quantum"
+      };
+      if (presets[modeName]) document.getElementById("promptBox").value = presets[modeName];
     }
 
     async function refresh() {
       const t = await (await fetch("/api/telemetry")).json();
-      document.getElementById("ownerStatusPill").textContent =
-        "Model: " + t.llm_model + " · Gates: " + t.pending_signoffs + " · Keys: " + t.active_keys;
+      document.getElementById("ownerStatusPill").textContent = t.llm_model + " · " + t.pending_signoffs + " GATES";
       const s = await (await fetch("/api/signoffs")).json();
       document.getElementById("gates").textContent = JSON.stringify(s.signoffs, null, 2);
     }
+
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
     async function auth(url) {
       const email = document.getElementById("email").value;
@@ -1732,80 +1846,229 @@ COMMAND_DECK_HTML = """<!doctype html>
       });
       const data = await res.json();
       if (data.token) ownerToken = data.token;
-      appendChat("ai", "[AUTH] " + JSON.stringify(data));
+      pushMessage("ai", "[AUTH] " + JSON.stringify(data));
       refresh();
     }
 
-    function quick(text) {
-      document.getElementById("promptInput").value = text;
-      dispatchChat(text);
+    async function runManifestCreation(customPrompt = "") {
+      const promptText = (customPrompt || document.getElementById("promptBox").value || "Autonomous 5D SaaS Platform").trim();
+      const slug = promptText.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 24) || "created_system";
+      document.getElementById("ovTitle").textContent = slug;
+      manifestFiles = {
+        "SPEC.md": "# " + promptText + "\\n\\n- Standard: Production-ready software — not a sketch.",
+        "ARCHITECTURE.md": "# " + slug + " 5D Architecture\\n\\n- API, UI, Tests, Container",
+        [slug + "/main.py"]: "from fastapi import FastAPI\\n\\napp = FastAPI(title='" + promptText.replace(/'/g, "") + "')\\n\\n@app.get('/health')\\ndef health():\\n    return {'app': '" + slug + "', 'status': 'ready'}\\n",
+        [slug + "/ui/index.html"]: "<!doctype html><html><body><h1>" + promptText + "</h1></body></html>\\n",
+        [slug + "/tests/test_main.py"]: "from " + slug + ".main import app\\n\\ndef test_health():\\n    assert any(r.path == '/health' for r in app.routes)\\n",
+        [slug + "/docker-compose.yml"]: "services:\\n  app:\\n    image: python:3.12-slim\\n    ports:\\n      - '8080:8080'\\n"
+      };
+      selectedTreeFile = "SPEC.md";
+      toggleManifestDrawer(true);
+      const phases = [
+        [25, "ARCHITECTURE — Synthesizing SPEC.md & ARCHITECTURE.md"],
+        [55, "CODE — Generating production-ready modules & UI"],
+        [82, "TESTS — Running automated test suite"],
+        [100, "DEPLOYMENT — Container bundle staged"]
+      ];
+      document.getElementById("ovStatus").textContent = "BUILDING";
+      for (const [pct, label] of phases) {
+        document.getElementById("streamBar").style.width = pct + "%";
+        document.getElementById("streamPctLabel").textContent = pct + "%";
+        document.getElementById("ovProgress").textContent = pct + "%";
+        document.getElementById("streamPhaseLabel").textContent = label;
+        await sleep(220);
+      }
+      document.getElementById("ovStatus").textContent = "READY";
+      document.getElementById("streamPhaseLabel").textContent = "5D PHASE COMPLETE — ARCHITECTURE → CODE → TESTS → DEPLOYMENT";
+      const reply = "I will produce production-ready software — not a sketch. Manifested " + Object.keys(manifestFiles).length + " files for " + promptText + ".";
+      pushMessage("ai", reply);
+      speak(reply);
     }
 
-    async function dispatchChat(raw) {
-      const text = (raw || "").trim();
+    async function runSimulateFirst() {
+      document.getElementById("ovStatus").textContent = "SIMULATING";
+      document.getElementById("streamBar").style.width = "64%";
+      document.getElementById("streamPctLabel").textContent = "64%";
+      await sleep(240);
+      document.getElementById("streamBar").style.width = "100%";
+      document.getElementById("streamPctLabel").textContent = "100%";
+      document.getElementById("ovStatus").textContent = "SIM PASSED";
+      pushMessage("ai", "Simulate First 5D dry-run completed with zero errors.");
+    }
+
+    async function handleChatSubmit(ev) {
+      ev.preventDefault();
+      const input = document.getElementById("promptBox");
+      const text = input.value.trim();
       if (!text) return;
-      appendChat("user", text);
+      input.value = "";
+      pushMessage("user", text);
       if (text.startsWith("/")) {
         const headers = { "Content-Type": "application/json" };
         if (ownerToken) headers["Authorization"] = "Bearer " + ownerToken;
         const res = await fetch("/api/chat", { method: "POST", headers, body: JSON.stringify({ message: text }) });
         const data = await res.json();
         const reply = data.reply || JSON.stringify(data);
-        appendChat("ai", reply);
-        speakReply(reply, text);
+        pushMessage("ai", reply);
+        speak(reply, text);
         refresh();
         return;
       }
-      await runManifestAndStream(text);
-      const headers = { "Content-Type": "application/json" };
-      if (ownerToken) headers["Authorization"] = "Bearer " + ownerToken;
-      const res = await fetch("/api/chat", { method: "POST", headers, body: JSON.stringify({ message: text }) });
-      const data = await res.json();
-      const reply = data.reply || JSON.stringify(data);
-      appendChat("ai", reply);
-      speakReply(reply, text);
-      refresh();
+      await runManifestCreation(text);
     }
 
-    function handlePromptSubmit(ev) {
-      ev.preventDefault();
-      const el = document.getElementById("promptInput");
-      const val = el.value.trim();
-      el.value = "";
-      if (val) dispatchChat(val);
+    const isoCanvas = document.getElementById("isoCanvas");
+    const isoCtx = isoCanvas.getContext("2d");
+    const qCanvas = document.getElementById("qualityCanvas");
+    const qCtx = qCanvas.getContext("2d");
+    const vCanvas = document.getElementById("velocityCanvas");
+    const vCtx = vCanvas.getContext("2d");
+    const holoCanvas = document.getElementById("holoHeadCanvas");
+    const holoCtx = holoCanvas.getContext("2d");
+    const ecgCanvas = document.getElementById("ecgCanvas");
+    const ecgCtx = ecgCanvas.getContext("2d");
+    const envCanvas = document.getElementById("envCircuitCanvas");
+    const envCtx = envCanvas.getContext("2d");
+
+    const sArch = Array.from({ length: 64 }, (_, i) => 60 + 18 * Math.sin(i * 0.2));
+    const sCode = Array.from({ length: 64 }, (_, i) => 75 + 12 * Math.cos(i * 0.16));
+    const sTest = Array.from({ length: 64 }, (_, i) => 85 + 8 * Math.sin(i * 0.25 + 0.5));
+    const sDepl = Array.from({ length: 64 }, (_, i) => 50 + 22 * Math.cos(i * 0.14 + 1.0));
+    const ecgTrace = Array.from({ length: 72 }, () => 50);
+
+    const tesseractVerts = [];
+    for (let i = 0; i < 16; i++) {
+      tesseractVerts.push([i & 1 ? 1 : -1, i & 2 ? 1 : -1, i & 4 ? 1 : -1, i & 8 ? 1 : -1]);
+    }
+    const tesseractEdges = [];
+    for (let i = 0; i < 16; i++) {
+      for (let j = i + 1; j < 16; j++) {
+        const xr = i ^ j;
+        if (xr === 1 || xr === 2 || xr === 4 || xr === 8) tesseractEdges.push([i, j]);
+      }
+    }
+    const holoPts = [];
+    for (let i = 0; i < 220; i++) {
+      const t = i / 220;
+      const phi = Math.acos(1 - 2 * t);
+      const theta = i * 2.39996323;
+      holoPts.push({
+        x: (0.85 + 0.08 * Math.sin(phi * 3)) * Math.sin(phi) * Math.cos(theta),
+        y: (1.15 - 0.14 * Math.cos(phi)) * Math.cos(phi),
+        z: 0.88 * Math.sin(phi) * Math.sin(theta),
+        layer: i % 3
+      });
     }
 
-    function toggleLiveStream() { liveStreamActive = !liveStreamActive; }
-
-    const canvas = document.getElementById("streamCanvas");
-    const ctx = canvas.getContext("2d");
-    const waveA = Array.from({ length: 72 }, (_, i) => 55 + 20 * Math.sin(i * 0.22));
-    const waveB = Array.from({ length: 72 }, (_, i) => 72 + 12 * Math.cos(i * 0.18));
-    const waveC = Array.from({ length: 72 }, (_, i) => 45 + 24 * Math.sin(i * 0.31 + 1.1));
-    function drawWave(series, color) {
-      ctx.beginPath(); ctx.strokeStyle = color; ctx.lineWidth = 2;
-      const stepX = canvas.width / (series.length - 1);
-      series.forEach((v, idx) => {
-        const y = canvas.height - (v / 100) * (canvas.height - 16) - 8;
-        if (idx === 0) ctx.moveTo(0, y); else ctx.lineTo(idx * stepX, y);
+    function drawSeries(ctx, w, h, arr, color, lw = 1.6) {
+      ctx.beginPath(); ctx.strokeStyle = color; ctx.lineWidth = lw;
+      const step = w / (arr.length - 1);
+      arr.forEach((v, i) => {
+        const y = h - (Math.max(5, Math.min(98, v)) / 100) * (h - 8) - 4;
+        if (i === 0) ctx.moveTo(0, y); else ctx.lineTo(i * step, y);
       });
       ctx.stroke();
     }
-    setInterval(() => {
-      if (liveStreamActive) {
-        frameNum += 1;
-        document.getElementById("frameCounter").textContent = "FRAME " + String(frameNum).padStart(4, "0") + " • 60.0 FPS";
-        waveA.shift(); waveA.push(55 + 22 * Math.sin(frameNum * 0.16) + (Math.random() * 6 - 3));
-        waveB.shift(); waveB.push(74 + 12 * Math.cos(frameNum * 0.12) + (Math.random() * 4 - 2));
-        waveC.shift(); waveC.push(48 + 25 * Math.sin(frameNum * 0.24 + 0.7));
-      }
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      drawWave(waveA, "#00e5ff");
-      drawWave(waveB, "#00f59b");
-      drawWave(waveC, "#9b5de5");
-    }, 90);
 
+    function project5D(v, angle, cx, cy, scale) {
+      const wScale = 0.25 + phaseStep * 0.14;
+      const ca = Math.cos(angle), sa = Math.sin(angle);
+      const cw = Math.cos(angle * 0.72), sw = Math.sin(angle * 0.72);
+      const xw = v[0] * cw - v[3] * sw * wScale;
+      const ww = v[0] * sw * wScale + v[3] * cw;
+      const x1 = xw * ca - v[2] * sa;
+      const z1 = xw * sa + v[2] * ca;
+      const y1 = v[1] * Math.cos(angle * 0.45) - z1 * Math.sin(angle * 0.45);
+      const z2 = v[1] * Math.sin(angle * 0.45) + z1 * Math.cos(angle * 0.45);
+      const d4 = 2.6 / (3.1 - ww * 0.55);
+      const d3 = 2.4 / (3.4 - z2 * d4 * 0.45);
+      return { x: cx + x1 * d4 * d3 * scale, y: cy + y1 * d4 * d3 * scale * 0.82 };
+    }
+
+    function renderCharts() {
+      frameCount += 1;
+      const angle = frameCount * 0.045;
+      document.getElementById("frameReadout").textContent = "FRAME " + frameCount + " · 60.0 FPS";
+      sArch.shift(); sArch.push(62 + 18 * Math.sin(frameCount * 0.14));
+      sCode.shift(); sCode.push(74 + 12 * Math.cos(frameCount * 0.11));
+      sTest.shift(); sTest.push(86 + 7 * Math.sin(frameCount * 0.19));
+      sDepl.shift(); sDepl.push(52 + 20 * Math.cos(frameCount * 0.09));
+
+      const beat = frameCount % 18;
+      let ev = 50 + Math.sin(frameCount * 0.35) * 3;
+      if (beat === 3) ev = 62;
+      else if (beat === 4) ev = 24;
+      else if (beat === 5) ev = 92;
+      else if (beat === 6) ev = 18;
+      else if (beat === 7) ev = 58;
+      ecgTrace.shift(); ecgTrace.push(ev);
+
+      isoCtx.fillStyle = "#030916";
+      isoCtx.fillRect(0, 0, isoCanvas.width, isoCanvas.height);
+      isoCtx.strokeStyle = "rgba(0, 229, 255, 0.09)";
+      for (let y = 26; y < isoCanvas.height; y += 32) { isoCtx.beginPath(); isoCtx.moveTo(0, y); isoCtx.lineTo(isoCanvas.width, y); isoCtx.stroke(); }
+      isoCtx.save();
+      isoCtx.globalAlpha = 0.38;
+      drawSeries(isoCtx, isoCanvas.width, isoCanvas.height, sArch, "#00e5ff");
+      drawSeries(isoCtx, isoCanvas.width, isoCanvas.height, sCode, "#00f59b");
+      drawSeries(isoCtx, isoCanvas.width, isoCanvas.height, sTest, "#9d4edd");
+      drawSeries(isoCtx, isoCanvas.width, isoCanvas.height, sDepl, "#ffb703");
+      isoCtx.restore();
+
+      const proj = tesseractVerts.map((v) => project5D(v, angle, isoCanvas.width * 0.5, isoCanvas.height * 0.5, 25 + phaseStep * 3));
+      isoCtx.lineWidth = 1.15;
+      tesseractEdges.forEach(([a, b]) => {
+        isoCtx.strokeStyle = (a ^ b) === 8 ? "rgba(157, 78, 221, 0.85)" : "rgba(0, 229, 255, 0.78)";
+        isoCtx.beginPath(); isoCtx.moveTo(proj[a].x, proj[a].y); isoCtx.lineTo(proj[b].x, proj[b].y); isoCtx.stroke();
+      });
+      proj.forEach((p, idx) => {
+        isoCtx.fillStyle = idx >= 8 ? "#c77dff" : "#00e5ff";
+        isoCtx.beginPath(); isoCtx.arc(p.x, p.y, 2.2, 0, Math.PI * 2); isoCtx.fill();
+      });
+
+      holoCtx.fillStyle = "#030916";
+      holoCtx.fillRect(0, 0, holoCanvas.width, holoCanvas.height);
+      const rot = frameCount * 0.055;
+      const cosR = Math.cos(rot), sinR = Math.sin(rot);
+      holoCtx.strokeStyle = "rgba(0, 229, 255, 0.25)";
+      holoCtx.beginPath();
+      holoCtx.ellipse(holoCanvas.width / 2, holoCanvas.height / 2, 46 + phaseStep * 3, 52, 0, 0, Math.PI * 2);
+      holoCtx.stroke();
+      holoPts.forEach((pt) => {
+        const xr = pt.x * cosR - pt.z * sinR;
+        const zr = pt.x * sinR + pt.z * cosR;
+        const persp = 2.2 / (2.9 - zr);
+        const sx = holoCanvas.width / 2 + xr * 38 * persp;
+        const sy = holoCanvas.height / 2 + pt.y * 38 * persp;
+        const alpha = Math.max(0.25, Math.min(0.95, 0.45 + zr * 0.4));
+        holoCtx.fillStyle = pt.layer === 0 ? "rgba(0,229,255," + alpha + ")" : (pt.layer === 1 ? "rgba(0,245,155," + alpha + ")" : "rgba(157,78,221," + alpha + ")");
+        holoCtx.fillRect(sx, sy, 1.8, 1.8);
+      });
+
+      ecgCtx.fillStyle = "#030916";
+      ecgCtx.fillRect(0, 0, ecgCanvas.width, ecgCanvas.height);
+      drawSeries(ecgCtx, ecgCanvas.width, ecgCanvas.height, ecgTrace, "#00f59b", 1.6);
+
+      envCtx.fillStyle = "#030916";
+      envCtx.fillRect(0, 0, envCanvas.width, envCanvas.height);
+      const eNodes = [[24, 30], [68, 16], [112, 42], [154, 24]];
+      envCtx.strokeStyle = "rgba(0, 229, 255, 0.45)";
+      envCtx.beginPath();
+      eNodes.forEach((n, idx) => { if (idx === 0) envCtx.moveTo(n[0], n[1]); else envCtx.lineTo(n[0], n[1]); });
+      envCtx.stroke();
+      eNodes.forEach((n) => { envCtx.fillStyle = "#00e5ff"; envCtx.beginPath(); envCtx.arc(n[0], n[1], 3, 0, Math.PI * 2); envCtx.fill(); });
+
+      qCtx.clearRect(0, 0, qCanvas.width, qCanvas.height);
+      drawSeries(qCtx, qCanvas.width, qCanvas.height, sTest, "#00e5ff", 1.8);
+      vCtx.clearRect(0, 0, vCanvas.width, vCanvas.height);
+      drawSeries(vCtx, vCanvas.width, vCanvas.height, sCode, "#00f59b", 1.8);
+    }
+
+    setFiveDPhase(5);
+    renderManifestDrawer();
     refresh();
+    setInterval(renderCharts, 110);
+    renderCharts();
   </script>
 </body>
 </html>

@@ -177,9 +177,12 @@ export function MainWorkspaceView({
   const [liveStreamActive, setLiveStreamActive] = useState(true);
   const [frameNum, setFrameNum] = useState(1);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const qualityCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const velocityCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const waveARef = useRef<number[]>(Array.from({ length: 72 }, (_, i) => 56 + 18 * Math.sin(i * 0.22)));
   const waveBRef = useRef<number[]>(Array.from({ length: 72 }, (_, i) => 72 + 12 * Math.cos(i * 0.18)));
-  const waveCRef = useRef<number[]>(Array.from({ length: 72 }, (_, i) => 46 + 22 * Math.sin(i * 0.31 + 1.1)));
+  const waveCRef = useRef<number[]>(Array.from({ length: 72 }, (_, i) => 84 + 8 * Math.sin(i * 0.25 + 0.5)));
+  const waveDRef = useRef<number[]>(Array.from({ length: 72 }, (_, i) => 50 + 20 * Math.cos(i * 0.14 + 1.0)));
 
   const activePreset =
     CREATION_PRESETS.find((preset) => preset.mode === selectedMode) ?? CREATION_PRESETS[0];
@@ -200,41 +203,65 @@ export function MainWorkspaceView({
   };
 
   useEffect(() => {
+    const drawSeries = (
+      ctx: CanvasRenderingContext2D,
+      w: number,
+      h: number,
+      series: number[],
+      color: string,
+      lw = 2
+    ) => {
+      ctx.beginPath();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = lw;
+      const stepX = w / (series.length - 1);
+      series.forEach((val, idx) => {
+        const y = h - (Math.max(5, Math.min(98, val)) / 100) * (h - 12) - 6;
+        const x = idx * stepX;
+        if (idx === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    };
+
     const draw = () => {
       const canvas = canvasRef.current;
-      if (!canvas) return;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-      // Subtle architectural grid lines
-      ctx.strokeStyle = '#e2e8f0';
-      ctx.lineWidth = 1;
-      for (let y = 24; y < canvas.height; y += 28) {
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(canvas.width, y);
-        ctx.stroke();
+      if (canvas) {
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          ctx.strokeStyle = '#e2e8f0';
+          ctx.lineWidth = 1;
+          for (let y = 24; y < canvas.height; y += 28) {
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.lineTo(canvas.width, y);
+            ctx.stroke();
+          }
+          drawSeries(ctx, canvas.width, canvas.height, waveARef.current, '#1d4ed8');
+          drawSeries(ctx, canvas.width, canvas.height, waveBRef.current, '#059669');
+          drawSeries(ctx, canvas.width, canvas.height, waveCRef.current, '#475569');
+          drawSeries(ctx, canvas.width, canvas.height, waveDRef.current, '#d97706');
+        }
       }
 
-      const drawSeries = (series: number[], color: string) => {
-        ctx.beginPath();
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 2;
-        const stepX = canvas.width / (series.length - 1);
-        series.forEach((val, idx) => {
-          const y = canvas.height - (val / 100) * (canvas.height - 16) - 8;
-          const x = idx * stepX;
-          if (idx === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        });
-        ctx.stroke();
-      };
+      const qCanvas = qualityCanvasRef.current;
+      if (qCanvas) {
+        const qCtx = qCanvas.getContext('2d');
+        if (qCtx) {
+          qCtx.clearRect(0, 0, qCanvas.width, qCanvas.height);
+          drawSeries(qCtx, qCanvas.width, qCanvas.height, waveCRef.current, '#1d4ed8', 1.8);
+        }
+      }
 
-      drawSeries(waveARef.current, '#1d4ed8');
-      drawSeries(waveBRef.current, '#059669');
-      drawSeries(waveCRef.current, '#475569');
+      const vCanvas = velocityCanvasRef.current;
+      if (vCanvas) {
+        const vCtx = vCanvas.getContext('2d');
+        if (vCtx) {
+          vCtx.clearRect(0, 0, vCanvas.width, vCanvas.height);
+          drawSeries(vCtx, vCanvas.width, vCanvas.height, waveBRef.current, '#059669', 1.8);
+        }
+      }
     };
 
     draw();
@@ -248,7 +275,9 @@ export function MainWorkspaceView({
         waveBRef.current.shift();
         waveBRef.current.push(74 + 10 * Math.cos(next * 0.12) + (Math.random() * 4 - 2));
         waveCRef.current.shift();
-        waveCRef.current.push(48 + 22 * Math.sin(next * 0.24 + 0.7));
+        waveCRef.current.push(86 + 7 * Math.sin(next * 0.19));
+        waveDRef.current.shift();
+        waveDRef.current.push(52 + 20 * Math.cos(next * 0.09));
         draw();
         return next;
       });
@@ -731,6 +760,16 @@ export function MainWorkspaceView({
                 </div>
               </div>
             </div>
+
+            <div>
+              <div className="text-[11px] font-medium text-slate-500 mb-1.5">Quality Score Over Time</div>
+              <canvas
+                ref={qualityCanvasRef}
+                width={320}
+                height={52}
+                className="w-full h-14 rounded border border-slate-200 bg-slate-50 block"
+              />
+            </div>
           </section>
 
           <section className="rounded-lg border border-slate-200 bg-white p-5 space-y-3.5">
@@ -755,6 +794,15 @@ export function MainWorkspaceView({
                   </div>
                 </div>
               ))}
+            </div>
+            <div>
+              <div className="text-[11px] font-medium text-slate-500 mb-1.5">Real-Time Output Velocity</div>
+              <canvas
+                ref={velocityCanvasRef}
+                width={320}
+                height={46}
+                className="w-full h-12 rounded border border-slate-200 bg-slate-50 block"
+              />
             </div>
           </section>
 
@@ -788,15 +836,19 @@ export function MainWorkspaceView({
             <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-600">
               <span className="inline-flex items-center gap-1.5">
                 <span className="h-2 w-2 rounded-full bg-blue-700" />
-                Synthesis
+                Architecture
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="h-2 w-2 rounded-full bg-emerald-600" />
-                Verification
+                Code
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="h-2 w-2 rounded-full bg-slate-600" />
-                Quantum / Search
+                Tests
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-amber-600" />
+                Deployment
               </span>
             </div>
           </section>

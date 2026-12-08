@@ -3,6 +3,7 @@ import {
   Atom,
   Briefcase,
   ClipboardCheck,
+  CreditCard,
   Download,
   GitBranch,
   KeyRound,
@@ -30,8 +31,9 @@ import { OwnerAccessView } from './components/OwnerAccessView';
 import { SignoffGateView } from './components/SignoffGateView';
 import { CommandDeckView } from './components/CommandDeckView';
 import { MainWorkspaceView } from './components/MainWorkspaceView';
+import { MemberBillingView } from './components/MemberBillingView';
 
-type SectionId = 'manifest' | 'command' | 'stack' | 'loop' | 'quantum' | 'business' | 'keys' | 'owner' | 'signoff';
+type SectionId = 'manifest' | 'command' | 'stack' | 'loop' | 'quantum' | 'business' | 'keys' | 'billing' | 'owner' | 'signoff';
 
 const STORAGE_KEYS = {
   stack: 'aid_stack_config_v1',
@@ -82,6 +84,12 @@ const NAV_ITEMS: { id: SectionId; label: string; subtitle: string; icon: typeof 
     icon: KeyRound,
   },
   {
+    id: 'billing',
+    label: 'Member Billing',
+    subtitle: 'Accounts & monthly pro',
+    icon: CreditCard,
+  },
+  {
     id: 'owner',
     label: 'Owner Access',
     subtitle: 'Sole-owner auth',
@@ -106,13 +114,21 @@ function readStored<T>(key: string, fallback: T): T {
 }
 
 export default function App() {
-  const [activeSection, setActiveSection] = useState<SectionId>('manifest');
+  const [activeSection, setActiveSection] = useState<SectionId>(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.has('billing')) return 'billing';
+    }
+    return 'manifest';
+  });
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [oracleSeedPrompt, setOracleSeedPrompt] = useState<string | null>(null);
 
   // Kept strictly in React memory (never persisted to browser storage)
   const [ownerToken, setOwnerToken] = useState<string | null>(null);
   const [ownerEmail, setOwnerEmail] = useState<string | null>(null);
+  const [memberToken, setMemberToken] = useState<string | null>(null);
+  const [memberEmail, setMemberEmail] = useState<string | null>(null);
 
   const [stackConfig, setStackConfig] = useState<StackConfig>(() =>
     readStored(STORAGE_KEYS.stack, DEFAULT_STACK_CONFIG)
@@ -321,6 +337,20 @@ export default function App() {
               ownerToken={ownerToken}
               ownerEmail={ownerEmail}
               onNavigateOwner={() => setActiveSection('owner')}
+            />
+          )}
+          {activeSection === 'billing' && (
+            <MemberBillingView
+              memberToken={memberToken}
+              memberEmail={memberEmail}
+              onAuthenticated={(token, email) => {
+                setMemberToken(token);
+                setMemberEmail(email);
+              }}
+              onSignOut={() => {
+                setMemberToken(null);
+                setMemberEmail(null);
+              }}
             />
           )}
           {activeSection === 'owner' && (

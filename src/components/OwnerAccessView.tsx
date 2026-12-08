@@ -30,6 +30,25 @@ interface GuardedActionResponse {
   timestamp: number;
 }
 
+interface SubscriberRow {
+  id: string;
+  email: string;
+  plan: 'free' | 'pro_monthly';
+  subscriptionStatus: 'inactive' | 'active' | 'past_due' | 'canceled';
+  billingProvider: 'stripe' | 'simulated';
+  cancelAtPeriodEnd: boolean;
+  currentPeriodEnd: string | null;
+  createdAt: string;
+}
+
+interface OwnerSubscribersResponse {
+  totalMembers: number;
+  activeProCount: number;
+  canceledCount: number;
+  monthlyRecurringUsd: number;
+  members: SubscriberRow[];
+}
+
 interface OwnerAccessViewProps {
   ownerToken: string | null;
   ownerEmail: string | null;
@@ -61,6 +80,7 @@ export function OwnerAccessView({
   const [actionName, setActionName] = useState('audit_snapshot');
   const [actionLoading, setActionLoading] = useState(false);
   const [actionResult, setActionResult] = useState<GuardedActionResponse | null>(null);
+  const [subscribers, setSubscribers] = useState<OwnerSubscribersResponse | null>(null);
 
   const fetchStatus = async () => {
     setLoadingStatus(true);
@@ -73,6 +93,15 @@ export function OwnerAccessView({
       if (!res.ok) throw new Error('Unable to load owner registry status');
       const data: OwnerStatusResponse = await res.json();
       setStatus(data);
+
+      if (ownerToken) {
+        const subRes = await fetch('/api/owner/subscribers', { headers });
+        if (subRes.ok) {
+          setSubscribers((await subRes.json()) as OwnerSubscribersResponse);
+        }
+      } else {
+        setSubscribers(null);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to reach owner registry');
     } finally {
@@ -450,6 +479,81 @@ export function OwnerAccessView({
           </section>
         </div>
       </div>
+
+      {ownerToken && (
+        <section className="rounded-lg border border-slate-200 bg-white overflow-hidden">
+          <div className="border-b border-slate-200 px-5 py-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">
+                Member &amp; Subscription Ledger
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Owner-only summary of registered member accounts and recurring monthly plans.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-4 text-xs">
+              <div>
+                <span className="text-slate-500">Members: </span>
+                <span className="font-mono font-semibold text-slate-900 tabular-nums">
+                  {subscribers?.totalMembers ?? 0}
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-500">Active Pro: </span>
+                <span className="font-mono font-semibold text-emerald-700 tabular-nums">
+                  {subscribers?.activeProCount ?? 0}
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-500">Projected MRR: </span>
+                <span className="font-mono font-semibold text-blue-700 tabular-nums">
+                  ${(subscribers?.monthlyRecurringUsd ?? 0).toFixed(2)}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {!subscribers || subscribers.members.length === 0 ? (
+            <div className="p-6 text-xs text-slate-500">
+              No member accounts registered yet. Create or test accounts in the Member Billing view.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-medium text-slate-500">
+                  <tr>
+                    <th className="px-4 py-2.5">Member Email</th>
+                    <th className="px-4 py-2.5">Plan</th>
+                    <th className="px-4 py-2.5">Provider</th>
+                    <th className="px-4 py-2.5">Status</th>
+                    <th className="px-4 py-2.5 text-right">Period End</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {subscribers.members.map((m) => (
+                    <tr key={m.id} className="hover:bg-slate-50">
+                      <td className="px-4 py-2.5 font-medium text-slate-900">{m.email}</td>
+                      <td className="px-4 py-2.5 font-mono text-[11px] text-slate-700">
+                        {m.plan === 'pro_monthly' ? 'Pro Monthly ($29)' : 'Free Explorer'}
+                      </td>
+                      <td className="px-4 py-2.5 font-mono text-[11px] text-slate-600 uppercase">
+                        {m.billingProvider}
+                      </td>
+                      <td className="px-4 py-2.5 font-medium text-slate-900">
+                        {m.subscriptionStatus}
+                        {m.cancelAtPeriodEnd ? ' (ending)' : ''}
+                      </td>
+                      <td className="px-4 py-2.5 font-mono text-right text-[11px] text-slate-500 tabular-nums">
+                        {m.currentPeriodEnd ? new Date(m.currentPeriodEnd).toLocaleDateString('en-CA') : '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
 
       <OwnedAppCorePanel />
     </div>

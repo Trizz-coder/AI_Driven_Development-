@@ -11,6 +11,9 @@ export interface StackConfig {
   enablePlaywright: boolean;
   enableQuantum: boolean;
   enableChatbotDeck: boolean;
+  enableBillingPortal: boolean;
+  billingPort: number;
+  allowSimulatedBilling: boolean;
   enableLocalLlmBridge: boolean;
   localLlmUrl: string;
 }
@@ -28,6 +31,9 @@ export const DEFAULT_STACK_CONFIG: StackConfig = {
   enablePlaywright: true,
   enableQuantum: true,
   enableChatbotDeck: true,
+  enableBillingPortal: true,
+  billingPort: 8090,
+  allowSimulatedBilling: true,
   enableLocalLlmBridge: true,
   localLlmUrl: 'http://host.docker.internal:11434',
 };
@@ -145,10 +151,10 @@ export function generateDockerfile(cfg: StackConfig): string {
     );
   }
 
-  if (cfg.enableChatbotDeck) {
+  if (cfg.enableChatbotDeck || cfg.enableBillingPortal) {
     sections.push(
       '',
-      '# Install FastAPI + Uvicorn + Pydantic for the Command-Deck Chatbot UI',
+      '# Install FastAPI + Uvicorn + Pydantic for Command Deck and Member Billing services',
       'RUN pip3 install --break-system-packages fastapi uvicorn pydantic httpx'
     );
   }
@@ -167,8 +173,16 @@ export function generateDockerfile(cfg: StackConfig): string {
   }
 
   sections.push('', 'WORKDIR /workspace');
-  if (cfg.enableChatbotDeck) {
+  if (cfg.enableChatbotDeck && cfg.enableBillingPortal) {
+    sections.push(
+      `EXPOSE ${cfg.chatbotPort} ${cfg.billingPort}`,
+      'CMD ["sh", "-c", "python3 /workspace/auth_and_billing_page.py & exec python3 /workspace/futuristic_chatbot.py"]',
+      ''
+    );
+  } else if (cfg.enableChatbotDeck) {
     sections.push(`EXPOSE ${cfg.chatbotPort}`, 'CMD ["python3", "/workspace/futuristic_chatbot.py"]', '');
+  } else if (cfg.enableBillingPortal) {
+    sections.push(`EXPOSE ${cfg.billingPort}`, 'CMD ["python3", "/workspace/auth_and_billing_page.py"]', '');
   } else {
     sections.push('CMD ["sleep", "infinity"]', '');
   }
@@ -179,9 +193,14 @@ export function generateDockerCompose(cfg: StackConfig): string {
   const cleanLlmBase = cfg.localLlmUrl.replace(/\/+$/, '');
   const llmV1Url = cleanLlmBase.endsWith('/v1') ? cleanLlmBase : `${cleanLlmBase}/v1`;
 
-  const sandboxPorts = cfg.enableChatbotDeck
-    ? `    ports:\n      - "${cfg.chatbotPort}:8080"\n`
-    : '';
+  const portMappings: string[] = [];
+  if (cfg.enableChatbotDeck) {
+    portMappings.push(`      - "${cfg.chatbotPort}:8080"`);
+  }
+  if (cfg.enableBillingPortal) {
+    portMappings.push(`      - "${cfg.billingPort}:8090"`);
+  }
+  const sandboxPorts = portMappings.length > 0 ? `    ports:\n${portMappings.join('\n')}\n` : '';
 
   const orchestratorEnv = [
     '      - SANDBOX_RUNTIME_CONTAINER_IMAGE=docker.all-hands.dev/all-hands-ai/runtime:latest',
@@ -209,6 +228,12 @@ ${sandboxPorts}    environment:
       - APP_OWNER_PASSWORD=\${APP_OWNER_PASSWORD:-}
       - APP_SESSION_SECRET=\${APP_SESSION_SECRET:-}
       - AI_DEV_MASTER_KEY=\${AI_DEV_MASTER_KEY:-}
+      - USER_AUTH_SECRET=\${USER_AUTH_SECRET:-}
+      - APP_BASE_URL=\${APP_BASE_URL:-http://localhost:${cfg.billingPort}}
+      - ALLOW_SIMULATED_BILLING=\${ALLOW_SIMULATED_BILLING:-${cfg.allowSimulatedBilling ? 'true' : 'false'}}
+      - STRIPE_SECRET_KEY=\${STRIPE_SECRET_KEY:-}
+      - STRIPE_MONTHLY_PRICE_ID=\${STRIPE_MONTHLY_PRICE_ID:-}
+      - STRIPE_WEBHOOK_SECRET=\${STRIPE_WEBHOOK_SECRET:-}
     volumes:
       - ./workspace:/workspace
       - ./downloads:/downloads
@@ -2079,6 +2104,986 @@ if __name__ == "__main__":
     uvicorn.run(app, host="0.0.0.0", port=8080)
 `;
 
+export const MAIN_WORKSPACE_ORACLE_SOURCE = `#!/usr/bin/env python3
+'''
+AI_Driven_Development // Main Workspace & Quantum Oracle
+========================================================
+Standalone FastAPI workspace delivering:
+  - Hero philosophy ("Create Anything. No Barriers.")
+  - Instant creation cards (Full Apps, Complex Systems, Instant Prototypes)
+  - Creation Manifest prompt & MANIFEST CREATION pipeline
+  - Quantum Oracle companion with pure-creation responses & quick ambitious prompts
+'''
+
+import os
+from datetime import datetime, timezone
+import httpx
+import uvicorn
+from fastapi import FastAPI
+from fastapi.responses import HTMLResponse
+from pydantic import BaseModel
+
+app = FastAPI(title="AI_Driven_Development // Main Workspace & Quantum Oracle")
+
+LLM_BASE_URL = os.environ.get("LLM_BASE_URL", "http://host.docker.internal:11434/v1").rstrip("/")
+LLM_API_KEY = os.environ.get("LLM_API_KEY", "ollama")
+LLM_MODEL = os.environ.get("LLM_MODEL", "qwen2.5-coder:14b")
+
+
+class ManifestRequest(BaseModel):
+    prompt: str
+    mode: str = "Full App"
+
+
+class OracleRequest(BaseModel):
+    message: str
+
+
+def build_creation_blueprint(prompt: str, mode: str) -> dict:
+    clean = prompt.strip() or "Autonomous SaaS & Multi-Target Platform"
+    slug = "".join(ch for ch in clean.lower() if ch.isalnum())[:24] or "creation"
+    return {
+        "mode": mode,
+        "slug": slug,
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "statement": "I will produce production-ready software — not a sketch.",
+        "files": [
+            f"{slug}/README.md",
+            f"{slug}/package.json",
+            f"{slug}/server.ts",
+            f"{slug}/src/App.tsx",
+            f"{slug}/src/api/client.ts",
+            f"{slug}/tests/e2e.spec.ts",
+            f"{slug}/Dockerfile",
+            f"{slug}/REVIEW_AND_SIGNOFF.md",
+        ],
+        "stages": [
+            "Architecture & domain contract synthesized",
+            "Typed backend routes and state persistence generated",
+            "Responsive frontend workspace and error boundaries assembled",
+            "Automated test suite and SHA-256 sign-off manifest queued",
+        ],
+    }
+
+
+@app.post("/api/manifest")
+async def manifest_creation(req: ManifestRequest):
+    return build_creation_blueprint(req.prompt, req.mode)
+
+
+@app.post("/api/oracle")
+async def quantum_oracle(req: OracleRequest):
+    msg = req.message.strip()
+    if not msg:
+        return {"reply": "State what you want to exist. I will produce production-ready software — not a sketch."}
+
+    system_prompt = (
+        "You are Quantum Oracle for AI_Driven_Development. "
+        "Speak with crisp technical precision in the language of pure creation: "
+        "'I will produce production-ready software — not a sketch.' "
+        "Provide concrete module structure, runtime contracts, and verification steps."
+    )
+    try:
+        async with httpx.AsyncClient(timeout=18.0) as client:
+            resp = await client.post(
+                f"{LLM_BASE_URL}/chat/completions",
+                headers={"Authorization": f"Bearer {LLM_API_KEY}"},
+                json={
+                    "model": LLM_MODEL,
+                    "messages": [
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": msg},
+                    ],
+                    "temperature": 0.35,
+                },
+            )
+            if resp.status_code == 200:
+                data = resp.json()
+                reply = data["choices"][0]["message"]["content"]
+                return {"reply": reply, "provider": LLM_MODEL}
+    except Exception:
+        pass
+
+    blueprint = build_creation_blueprint(msg, "Production System")
+    reply = (
+        "I will produce production-ready software — not a sketch.\\n\\n"
+        f"Directive: {msg}\\n"
+        f"Synthesized Bundle: {', '.join(blueprint['files'][:5])}\\n"
+        "Next Action: Verify compile checks, run Playwright E2E, and lock SHA-256 sign-off."
+    )
+    return {"reply": reply, "provider": "oracle-local-synthesizer"}
+
+
+ORACLE_HTML = r'''<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI_Driven_Development // Main Workspace & Quantum Oracle</title>
+  <style>
+    :root {
+      --bg: #030711;
+      --panel: #081326;
+      --border: rgba(0, 229, 255, 0.28);
+      --cyan: #00e5ff;
+      --emerald: #00f59b;
+      --text: #e6f3ff;
+      --muted: #8ea9c4;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at 12% 8%, rgba(0, 229, 255, 0.14), transparent 38%), var(--bg);
+      color: var(--text);
+      padding: 24px;
+    }
+    .shell { max-width: 1220px; margin: 0 auto; display: grid; gap: 18px; }
+    .hero, .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 20px;
+    }
+    .kicker { font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--cyan); }
+    h1 { margin: 8px 0 6px; font-size: 28px; }
+    .sub { margin: 0; color: var(--muted); font-size: 14px; }
+    .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
+    .card {
+      background: rgba(3, 9, 20, 0.72);
+      border: 1px solid rgba(0, 229, 255, 0.22);
+      border-radius: 8px;
+      padding: 14px;
+      cursor: pointer;
+    }
+    .card.active { border-color: var(--cyan); background: rgba(0, 229, 255, 0.1); }
+    .card h3 { margin: 0 0 6px; font-size: 14px; color: var(--cyan); }
+    .card p { margin: 0; font-size: 12px; color: var(--muted); }
+    .grid { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 18px; }
+    textarea, input {
+      width: 100%;
+      background: #040b18;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      padding: 12px;
+      font: inherit;
+      font-size: 13px;
+    }
+    button {
+      border: 1px solid var(--cyan);
+      background: rgba(0, 229, 255, 0.14);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-weight: 600;
+      font-size: 12px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    button.primary { background: var(--cyan); color: #02101d; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    .log {
+      margin-top: 12px;
+      background: #040b18;
+      border: 1px solid rgba(0, 229, 255, 0.18);
+      border-radius: 8px;
+      padding: 12px;
+      min-height: 200px;
+      max-height: 320px;
+      overflow: auto;
+      font-size: 13px;
+      white-space: pre-wrap;
+    }
+    .msg { margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid rgba(255,255,255,0.06); }
+    @media (max-width: 900px) { .cards, .grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <section class="hero">
+      <div class="kicker">AI_Driven_Development // Main Workspace</div>
+      <h1>Create Anything. No Barriers.</h1>
+      <p class="sub">Describe any software system, platform, or autonomous tool you want to exist. Quantum Oracle synthesizes complete architecture, runtime code, tests, and SHA-256 sign-off artifacts.</p>
+      <div class="cards" id="modeCards">
+        <div class="card active" data-mode="Full Apps"><h3>Full Apps</h3><p>Complete web, mobile, and desktop applications with backend APIs and persistent storage.</p></div>
+        <div class="card" data-mode="Complex Systems"><h3>Complex Systems</h3><p>Multi-service orchestrators, data pipelines, billing engines, and security boundaries.</p></div>
+        <div class="card" data-mode="Instant Prototypes"><h3>Instant Prototypes</h3><p>Rapid runnable builds ready for live verification and iterative expansion.</p></div>
+      </div>
+    </section>
+
+    <div class="grid">
+      <section class="panel">
+        <div class="kicker">Creation Manifest</div>
+        <p class="sub" style="margin: 6px 0 10px;">Describe the architecture, workflows, data model, and deliverables you want manifested.</p>
+        <textarea id="manifestInput" rows="7" placeholder="Build a multi-tenant SaaS operations platform with real-time telemetry, role-based access, Stripe monthly subscriptions, and automated test verification..."></textarea>
+        <div class="row">
+          <button class="primary" id="manifestBtn" type="button">MANIFEST CREATION</button>
+          <button id="voiceOutBtn" type="button">VOICE OUT: ON</button>
+          <button id="voiceInBtn" type="button">VOICE LINK</button>
+        </div>
+        <div class="log" id="manifestOutput">Ready to manifest your next build.</div>
+      </section>
+
+      <section class="panel">
+        <div class="kicker">Quantum Oracle</div>
+        <p class="sub" style="margin: 6px 0 10px;">"I will produce production-ready software — not a sketch."</p>
+        <div class="row">
+          <button type="button" class="quickBtn">SaaS billing & telemetry platform</button>
+          <button type="button" class="quickBtn">Adaptive cross-platform mobile app</button>
+          <button type="button" class="quickBtn">Autonomous research & QA pipeline</button>
+        </div>
+        <div class="log" id="oracleStream"></div>
+        <div class="row">
+          <input id="oracleInput" type="text" placeholder="Ask Quantum Oracle to architect or compile..." />
+          <button class="primary" id="oracleSendBtn" type="button">TRANSMIT</button>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    let activeMode = "Full Apps";
+    let voiceOut = true;
+
+    document.querySelectorAll("#modeCards .card").forEach((card) => {
+      card.addEventListener("click", () => {
+        document.querySelectorAll("#modeCards .card").forEach((c) => c.classList.remove("active"));
+        card.classList.add("active");
+        activeMode = card.getAttribute("data-mode") || "Full Apps";
+      });
+    });
+
+    function speak(text) {
+      if (!voiceOut || !("speechSynthesis" in window)) return;
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(String(text).replace(/[*#_]/g, ""));
+      u.rate = 1.02;
+      window.speechSynthesis.speak(u);
+    }
+
+    function appendOracle(role, text) {
+      const box = document.getElementById("oracleStream");
+      const div = document.createElement("div");
+      div.className = "msg";
+      const strong = document.createElement("strong");
+      strong.textContent = role + ": ";
+      const span = document.createElement("span");
+      span.textContent = text;
+      div.appendChild(strong);
+      div.appendChild(span);
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    document.getElementById("manifestBtn").addEventListener("click", async () => {
+      const prompt = document.getElementById("manifestInput").value;
+      const res = await fetch("/api/manifest", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt, mode: activeMode }),
+      });
+      const data = await res.json();
+      const out = document.getElementById("manifestOutput");
+      out.textContent = [
+        data.statement,
+        "Mode: " + data.mode,
+        "Files:\\n  - " + data.files.join("\\n  - "),
+        "Stages:\\n  - " + data.stages.join("\\n  - "),
+      ].join("\\n\\n");
+      speak("Creation manifest synthesized for " + data.mode);
+    });
+
+    async function sendOracle(msgText) {
+      const input = document.getElementById("oracleInput");
+      const message = (msgText || input.value).trim();
+      if (!message) return;
+      if (!msgText) input.value = "";
+      appendOracle("YOU", message);
+      const res = await fetch("/api/oracle", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message }),
+      });
+      const data = await res.json();
+      appendOracle("ORACLE", data.reply);
+      speak(data.reply);
+    }
+
+    document.getElementById("oracleSendBtn").addEventListener("click", () => sendOracle());
+    document.querySelectorAll(".quickBtn").forEach((btn) => {
+      btn.addEventListener("click", () => sendOracle(btn.textContent || ""));
+    });
+
+    document.getElementById("voiceOutBtn").addEventListener("click", (e) => {
+      voiceOut = !voiceOut;
+      if (!voiceOut && "speechSynthesis" in window) window.speechSynthesis.cancel();
+      e.target.textContent = voiceOut ? "VOICE OUT: ON" : "VOICE OUT: MUTED";
+    });
+
+    document.getElementById("voiceInBtn").addEventListener("click", () => {
+      const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!Rec) {
+        appendOracle("SYSTEM", "SpeechRecognition unavailable in this browser.");
+        return;
+      }
+      const rec = new Rec();
+      rec.lang = "en-CA";
+      rec.onresult = (ev) => {
+        const transcript = ev.results[0][0].transcript;
+        document.getElementById("manifestInput").value = transcript;
+      };
+      rec.start();
+    });
+
+    appendOracle("ORACLE", "Quantum Oracle online. I will produce production-ready software — not a sketch.");
+  </script>
+</body>
+</html>
+'''
+
+
+@app.get("/", response_class=HTMLResponse)
+async def workspace_home():
+    return ORACLE_HTML
+
+
+if __name__ == "__main__":
+    uvicorn.run(app, host="0.0.0.0", port=int(os.environ.get("ORACLE_PORT", "8085")))
+`;
+
+export const SUBSCRIPTIONS_AND_AUTH_SOURCE = `'''
+Member Authentication & Monthly Subscription State Engine
+=========================================================
+Maintains member accounts and Pro Builder monthly subscriptions separately
+from sole-owner admin credentials (owner_auth.py).
+'''
+
+import base64
+import hashlib
+import hmac
+import json
+import os
+import secrets
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Dict, Optional
+
+DEFAULT_STORE_PATH = Path("/workspace/members_subscriptions.json")
+USER_SECRET_PATH = Path("/workspace/.user_auth_secret")
+PBKDF2_ITERATIONS = 310_000
+TOKEN_TTL_SECONDS = 86_400
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _future_iso(days: int = 30) -> str:
+    return (datetime.now(timezone.utc) + timedelta(days=days)).isoformat()
+
+
+def _b64u_encode(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+
+
+def _b64u_decode(text: str) -> bytes:
+    pad = "=" * (-len(text) % 4)
+    return base64.urlsafe_b64decode(text + pad)
+
+
+def _hash_password(password: str, salt_hex: Optional[str] = None) -> str:
+    salt = bytes.fromhex(salt_hex) if salt_hex else secrets.token_bytes(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, PBKDF2_ITERATIONS)
+    return f"pbkdf2_sha256\${PBKDF2_ITERATIONS}\${salt.hex()}\${digest.hex()}"
+
+
+def _verify_password(password: str, stored: str) -> bool:
+    parts = stored.split("\$")
+    if len(parts) != 4 or parts[0] != "pbkdf2_sha256":
+        return False
+    iterations = int(parts[1])
+    salt = bytes.fromhex(parts[2])
+    expected = parts[3]
+    derived = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, iterations).hex()
+    return hmac.compare_digest(derived, expected)
+
+
+class MemberSubscriptionStore:
+    def __init__(self, store_path: Path = DEFAULT_STORE_PATH) -> None:
+        self.store_path = store_path
+        self.secret = self._resolve_user_secret()
+        self.state = self._load()
+
+    def _resolve_user_secret(self) -> bytes:
+        env_secret = os.environ.get("USER_AUTH_SECRET", "").strip()
+        if env_secret:
+            return env_secret.encode("utf-8")
+        if USER_SECRET_PATH.exists():
+            return USER_SECRET_PATH.read_text(encoding="utf-8").strip().encode("utf-8")
+        generated = secrets.token_hex(32)
+        USER_SECRET_PATH.parent.mkdir(parents=True, exist_ok=True)
+        USER_SECRET_PATH.write_text(generated, encoding="utf-8")
+        try:
+            os.chmod(USER_SECRET_PATH, 0o600)
+        except OSError:
+            pass
+        return generated.encode("utf-8")
+
+    def _load(self) -> Dict[str, Any]:
+        if self.store_path.exists():
+            try:
+                return json.loads(self.store_path.read_text(encoding="utf-8"))
+            except Exception:
+                pass
+        return {"members": {}, "processed_events": []}
+
+    def _save(self) -> None:
+        self.store_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.store_path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.state, indent=2), encoding="utf-8")
+        os.replace(tmp, self.store_path)
+
+    def sanitize_member(self, rec: Dict[str, Any]) -> Dict[str, Any]:
+        return {
+            "id": rec["id"],
+            "email": rec["email"],
+            "full_name": rec.get("full_name", ""),
+            "created_at": rec["created_at"],
+            "subscription": rec["subscription"],
+        }
+
+    def register(self, email: str, password: str, full_name: str = "") -> Dict[str, Any]:
+        norm = email.strip().lower()
+        if not norm or "@" not in norm:
+            raise ValueError("A valid email address is required.")
+        if len(password) < 8:
+            raise ValueError("Password must be at least 8 characters.")
+        if norm in self.state["members"]:
+            raise ValueError("An account with this email already exists.")
+        member = {
+            "id": f"mem_{secrets.token_hex(6)}",
+            "email": norm,
+            "full_name": full_name.strip(),
+            "password_hash": _hash_password(password),
+            "created_at": _now_iso(),
+            "subscription": {
+                "tier": "free",
+                "status": "inactive",
+                "plan_name": "Free Explorer",
+                "price_monthly_usd": 0,
+                "billing_mode": "none",
+                "stripe_customer_id": None,
+                "stripe_subscription_id": None,
+                "current_period_end": None,
+                "cancel_at_period_end": False,
+                "invoices": [],
+            },
+        }
+        self.state["members"][norm] = member
+        self._save()
+        return self.sanitize_member(member)
+
+    def authenticate(self, email: str, password: str) -> Dict[str, Any]:
+        norm = email.strip().lower()
+        rec = self.state["members"].get(norm)
+        if not rec or not _verify_password(password, rec["password_hash"]):
+            raise PermissionError("Invalid email or password.")
+        return self.sanitize_member(rec)
+
+    def issue_token(self, email: str) -> str:
+        norm = email.strip().lower()
+        payload = {"sub": norm, "role": "member", "exp": int(time.time()) + TOKEN_TTL_SECONDS}
+        body = _b64u_encode(json.dumps(payload, separators=(",", ":")).encode("utf-8"))
+        sig = _b64u_encode(hmac.new(self.secret, body.encode("ascii"), hashlib.sha256).digest())
+        return f"m1.{body}.{sig}"
+
+    def verify_token(self, token: str) -> str:
+        parts = token.strip().split(".")
+        if len(parts) != 3 or parts[0] != "m1":
+            raise PermissionError("Invalid member token format.")
+        body, sig = parts[1], parts[2]
+        expected = _b64u_encode(hmac.new(self.secret, body.encode("ascii"), hashlib.sha256).digest())
+        if not hmac.compare_digest(sig, expected):
+            raise PermissionError("Member token signature mismatch.")
+        payload = json.loads(_b64u_decode(body).decode("utf-8"))
+        if payload.get("role") != "member" or int(payload.get("exp", 0)) < int(time.time()):
+            raise PermissionError("Member session expired.")
+        email = str(payload.get("sub", "")).lower()
+        if email not in self.state["members"]:
+            raise PermissionError("Member account not found.")
+        return email
+
+    def get_member(self, email: str) -> Dict[str, Any]:
+        rec = self.state["members"].get(email.strip().lower())
+        if not rec:
+            raise KeyError("Member not found.")
+        return self.sanitize_member(rec)
+
+    def activate_pro_monthly(
+        self,
+        email: str,
+        billing_mode: str = "simulated",
+        stripe_customer_id: Optional[str] = None,
+        stripe_subscription_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        rec = self.state["members"][email.strip().lower()]
+        sub = rec["subscription"]
+        sub["tier"] = "pro_monthly"
+        sub["status"] = "active"
+        sub["plan_name"] = "Pro Builder — Monthly"
+        sub["price_monthly_usd"] = 29
+        sub["billing_mode"] = billing_mode
+        sub["cancel_at_period_end"] = False
+        sub["current_period_end"] = _future_iso(30)
+        if stripe_customer_id:
+            sub["stripe_customer_id"] = stripe_customer_id
+        if stripe_subscription_id:
+            sub["stripe_subscription_id"] = stripe_subscription_id
+        sub["invoices"].insert(
+            0,
+            {
+                "id": f"inv_{secrets.token_hex(5)}",
+                "date": _now_iso(),
+                "amount_usd": 29,
+                "status": "paid",
+                "mode": billing_mode,
+                "description": "Pro Builder — Monthly subscription",
+            },
+        )
+        self._save()
+        return self.sanitize_member(rec)
+
+    def cancel_subscription(self, email: str, immediate: bool = False) -> Dict[str, Any]:
+        rec = self.state["members"][email.strip().lower()]
+        sub = rec["subscription"]
+        if immediate:
+            sub["tier"] = "free"
+            sub["status"] = "canceled"
+            sub["plan_name"] = "Free Explorer"
+            sub["price_monthly_usd"] = 0
+            sub["cancel_at_period_end"] = False
+        else:
+            sub["status"] = "canceling"
+            sub["cancel_at_period_end"] = True
+        self._save()
+        return self.sanitize_member(rec)
+
+    def reactivate_subscription(self, email: str) -> Dict[str, Any]:
+        rec = self.state["members"][email.strip().lower()]
+        sub = rec["subscription"]
+        if sub["tier"] == "pro_monthly":
+            sub["status"] = "active"
+            sub["cancel_at_period_end"] = False
+            self._save()
+        return self.sanitize_member(rec)
+
+    def verify_stripe_signature(self, payload: bytes, header: str, secret: str, tolerance: int = 300) -> bool:
+        parts: Dict[str, str] = {}
+        for item in header.split(","):
+            if "=" in item:
+                k, v = item.strip().split("=", 1)
+                parts[k] = v
+        ts = parts.get("t")
+        sig = parts.get("v1")
+        if not ts or not sig or not ts.isdigit():
+            return False
+        if abs(int(time.time()) - int(ts)) > tolerance:
+            return False
+        signed = f"{ts}.".encode("utf-8") + payload
+        expected = hmac.new(secret.encode("utf-8"), signed, hashlib.sha256).hexdigest()
+        return hmac.compare_digest(expected, sig)
+
+    def mark_event_processed(self, event_id: str) -> bool:
+        if event_id in self.state["processed_events"]:
+            return False
+        self.state["processed_events"].append(event_id)
+        if len(self.state["processed_events"]) > 500:
+            self.state["processed_events"] = self.state["processed_events"][-500:]
+        self._save()
+        return True
+`;
+
+export const AUTH_AND_BILLING_PAGE_SOURCE = `#!/usr/bin/env python3
+'''
+AI_Driven_Development // Member Login & Monthly Subscription Billing Portal
+===========================================================================
+Standalone FastAPI service on port 8090 providing:
+  - Member registration, login, and session verification (/auth, /api/auth/*)
+  - Pro Builder — Monthly ($29.00/mo) via live Stripe Checkout or simulated mode
+  - Stripe-Signature HMAC-SHA256 webhook endpoint (/api/webhooks/stripe)
+'''
+
+import json
+import os
+import sys
+from pathlib import Path
+from typing import Optional
+import httpx
+import uvicorn
+from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from pydantic import BaseModel
+
+WORKSPACE_DIR = Path(__file__).resolve().parent
+if str(WORKSPACE_DIR) not in sys.path:
+    sys.path.insert(0, str(WORKSPACE_DIR))
+
+from subscriptions_and_auth import MemberSubscriptionStore  # noqa: E402
+
+app = FastAPI(title="AI_Driven_Development // Member Auth & Monthly Billing")
+store = MemberSubscriptionStore()
+
+ALLOW_SIMULATED = os.environ.get("ALLOW_SIMULATED_BILLING", "true").lower() in ("1", "true", "yes")
+STRIPE_SECRET_KEY = os.environ.get("STRIPE_SECRET_KEY", "").strip()
+STRIPE_PRICE_ID = os.environ.get("STRIPE_MONTHLY_PRICE_ID", "").strip()
+STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "").strip()
+APP_BASE_URL = os.environ.get("APP_BASE_URL", "http://localhost:8090").rstrip("/")
+
+
+class RegisterReq(BaseModel):
+    email: str
+    password: str
+    full_name: str = ""
+
+
+class LoginReq(BaseModel):
+    email: str
+    password: str
+
+
+class CancelReq(BaseModel):
+    immediate: bool = False
+
+
+def require_member_email(authorization: Optional[str]) -> str:
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Member Bearer token required.")
+    token = authorization.split(" ", 1)[1]
+    try:
+        return store.verify_token(token)
+    except PermissionError as exc:
+        raise HTTPException(status_code=401, detail=str(exc))
+
+
+@app.get("/api/auth/config")
+async def auth_config():
+    stripe_ready = bool(STRIPE_SECRET_KEY and STRIPE_PRICE_ID)
+    return {
+        "stripe_configured": stripe_ready,
+        "simulated_allowed": ALLOW_SIMULATED,
+        "plan": {
+            "name": "Pro Builder — Monthly",
+            "price_usd": 29,
+            "interval": "month",
+        },
+    }
+
+
+@app.post("/api/auth/register")
+async def register(req: RegisterReq):
+    try:
+        member = store.register(req.email, req.password, req.full_name)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    token = store.issue_token(member["email"])
+    return {"token": token, "member": member}
+
+
+@app.post("/api/auth/login")
+async def login(req: LoginReq):
+    try:
+        member = store.authenticate(req.email, req.password)
+    except PermissionError as exc:
+        raise HTTPException(status_code=401, detail=str(exc))
+    token = store.issue_token(member["email"])
+    return {"token": token, "member": member}
+
+
+@app.get("/api/auth/me")
+async def me(authorization: Optional[str] = Header(default=None)):
+    email = require_member_email(authorization)
+    return {"member": store.get_member(email)}
+
+
+@app.post("/api/billing/checkout")
+async def create_checkout(authorization: Optional[str] = Header(default=None)):
+    email = require_member_email(authorization)
+    if STRIPE_SECRET_KEY and STRIPE_PRICE_ID:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.post(
+                "https://api.stripe.com/v1/checkout/sessions",
+                headers={"Authorization": f"Bearer {STRIPE_SECRET_KEY}"},
+                data={
+                    "mode": "subscription",
+                    "customer_email": email,
+                    "line_items[0][price]": STRIPE_PRICE_ID,
+                    "line_items[0][quantity]": "1",
+                    "success_url": f"{APP_BASE_URL}/auth?billing=success",
+                    "cancel_url": f"{APP_BASE_URL}/auth?billing=cancelled",
+                    "metadata[member_email]": email,
+                },
+            )
+            if resp.status_code >= 400:
+                raise HTTPException(status_code=502, detail="Stripe checkout session creation failed.")
+            data = resp.json()
+            return {"mode": "stripe", "checkout_url": data.get("url")}
+
+    if not ALLOW_SIMULATED:
+        raise HTTPException(status_code=400, detail="Stripe is not configured and simulated billing is disabled.")
+
+    member = store.activate_pro_monthly(email, billing_mode="simulated")
+    return {"mode": "simulated", "member": member}
+
+
+@app.post("/api/billing/cancel")
+async def cancel_billing(req: CancelReq, authorization: Optional[str] = Header(default=None)):
+    email = require_member_email(authorization)
+    return {"member": store.cancel_subscription(email, immediate=req.immediate)}
+
+
+@app.post("/api/billing/reactivate")
+async def reactivate_billing(authorization: Optional[str] = Header(default=None)):
+    email = require_member_email(authorization)
+    return {"member": store.reactivate_subscription(email)}
+
+
+@app.post("/api/webhooks/stripe")
+async def stripe_webhook(request: Request, stripe_signature: Optional[str] = Header(default=None)):
+    raw = await request.body()
+    if not STRIPE_WEBHOOK_SECRET or not stripe_signature:
+        raise HTTPException(status_code=400, detail="Missing Stripe webhook secret or signature.")
+    if not store.verify_stripe_signature(raw, stripe_signature, STRIPE_WEBHOOK_SECRET):
+        raise HTTPException(status_code=400, detail="Invalid Stripe-Signature header.")
+
+    event = json.loads(raw.decode("utf-8"))
+    event_id = str(event.get("id", ""))
+    if event_id and not store.mark_event_processed(event_id):
+        return {"received": True, "duplicate": True}
+
+    etype = event.get("type", "")
+    obj = event.get("data", {}).get("object", {})
+    email = (obj.get("customer_email") or obj.get("metadata", {}).get("member_email") or "").lower()
+    if etype == "checkout.session.completed" and email in store.state["members"]:
+        store.activate_pro_monthly(
+            email,
+            billing_mode="stripe",
+            stripe_customer_id=obj.get("customer"),
+            stripe_subscription_id=obj.get("subscription"),
+        )
+    elif etype == "customer.subscription.deleted" and email in store.state["members"]:
+        store.cancel_subscription(email, immediate=True)
+    return {"received": True}
+
+
+PORTAL_HTML = r'''<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Member Billing Portal // AI_Driven_Development</title>
+  <style>
+    body { margin: 0; font-family: Inter, system-ui, sans-serif; background: #f8fafc; color: #0f172a; padding: 32px 20px; }
+    .wrap { max-width: 960px; margin: 0 auto; display: grid; gap: 20px; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 20px; }
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    h1 { margin: 4px 0 6px; font-size: 24px; }
+    label { display: block; font-size: 12px; font-weight: 600; margin: 10px 0 4px; color: #334155; }
+    input { width: 100%; box-sizing: border-box; padding: 9px 11px; border: 1px solid #cbd5e1; border-radius: 6px; font: inherit; font-size: 13px; }
+    button { border: 1px solid #cbd5e1; background: #fff; color: #0f172a; border-radius: 6px; padding: 9px 14px; font-weight: 600; font-size: 12px; cursor: pointer; }
+    button.primary { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+    .muted { color: #64748b; font-size: 13px; }
+    .err { color: #b91c1c; font-size: 12px; margin-top: 8px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 12px; }
+    th, td { text-align: left; padding: 8px; border-bottom: 1px solid #e2e8f0; }
+    @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <div class="muted">AI_Driven_Development · Member Portal</div>
+      <h1>Member Account & Monthly Subscription</h1>
+      <p class="muted" id="modeLine">Checking billing mode...</p>
+    </div>
+
+    <div class="card" id="authCard">
+      <div class="row" style="margin-top:0;">
+        <button type="button" id="tabSignIn" class="primary">Sign In</button>
+        <button type="button" id="tabRegister">Create Account</button>
+      </div>
+      <div id="nameWrap" style="display:none;">
+        <label for="fullName">Full Name</label>
+        <input id="fullName" type="text" placeholder="Jane Doe" />
+      </div>
+      <label for="emailInput">Email</label>
+      <input id="emailInput" type="email" placeholder="member@example.com" />
+      <label for="passInput">Password</label>
+      <input id="passInput" type="password" placeholder="Minimum 8 characters" />
+      <div class="row">
+        <button type="button" class="primary" id="authSubmitBtn">Sign In</button>
+      </div>
+      <div class="err" id="authErr"></div>
+    </div>
+
+    <div class="grid" id="portalGrid" style="display:none;">
+      <div class="card">
+        <div class="muted">Free Explorer</div>
+        <h2>\$0.00 / mo</h2>
+        <p class="muted">Sandbox preview, architecture drafts, and local verification.</p>
+      </div>
+      <div class="card">
+        <div class="muted">Pro Builder — Monthly</div>
+        <h2>\$29.00 / mo</h2>
+        <p class="muted" id="subSummary">Status: inactive</p>
+        <div class="row">
+          <button type="button" class="primary" id="upgradeBtn">Upgrade to Pro Monthly</button>
+          <button type="button" id="cancelBtn">Cancel at Period End</button>
+          <button type="button" id="reactivateBtn">Reactivate</button>
+          <button type="button" id="logoutBtn">Sign Out</button>
+        </div>
+        <div id="stripeLinkBox" style="margin-top:10px;"></div>
+      </div>
+    </div>
+
+    <div class="card" id="ledgerCard" style="display:none;">
+      <strong>Billing Activity Ledger</strong>
+      <table>
+        <thead><tr><th>Invoice</th><th>Date</th><th>Description</th><th>Amount</th><th>Status</th></tr></thead>
+        <tbody id="invoiceRows"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    let authMode = "login";
+    let memberToken = "";
+
+    function setTab(mode) {
+      authMode = mode;
+      document.getElementById("nameWrap").style.display = mode === "register" ? "block" : "none";
+      document.getElementById("authSubmitBtn").textContent = mode === "register" ? "Create Account" : "Sign In";
+      document.getElementById("tabSignIn").className = mode === "login" ? "primary" : "";
+      document.getElementById("tabRegister").className = mode === "register" ? "primary" : "";
+    }
+
+    document.getElementById("tabSignIn").addEventListener("click", () => setTab("login"));
+    document.getElementById("tabRegister").addEventListener("click", () => setTab("register"));
+
+    function renderMember(member) {
+      document.getElementById("authCard").style.display = "none";
+      document.getElementById("portalGrid").style.display = "grid";
+      document.getElementById("ledgerCard").style.display = "block";
+      const sub = member.subscription;
+      document.getElementById("subSummary").textContent =
+        "Signed in as " + member.email + " · Plan: " + sub.plan_name + " (" + sub.status + ")";
+
+      const tbody = document.getElementById("invoiceRows");
+      tbody.textContent = "";
+      (sub.invoices || []).forEach((inv) => {
+        const tr = document.createElement("tr");
+        [inv.id, inv.date, inv.description, "$" + inv.amount_usd + ".00", inv.status].forEach((val) => {
+          const td = document.createElement("td");
+          td.textContent = String(val);
+          tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+      });
+    }
+
+    document.getElementById("authSubmitBtn").addEventListener("click", async () => {
+      document.getElementById("authErr").textContent = "";
+      const endpoint = authMode === "register" ? "/api/auth/register" : "/api/auth/login";
+      const payload = {
+        email: document.getElementById("emailInput").value,
+        password: document.getElementById("passInput").value,
+        full_name: document.getElementById("fullName").value,
+      };
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        document.getElementById("authErr").textContent = data.detail || "Authentication failed.";
+        return;
+      }
+      memberToken = data.token;
+      renderMember(data.member);
+    });
+
+    document.getElementById("upgradeBtn").addEventListener("click", async () => {
+      const res = await fetch("/api/billing/checkout", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + memberToken },
+      });
+      const data = await res.json();
+      if (data.checkout_url) {
+        const box = document.getElementById("stripeLinkBox");
+        box.textContent = "";
+        const a = document.createElement("a");
+        a.href = data.checkout_url;
+        a.textContent = "Continue to Stripe Checkout";
+        box.appendChild(a);
+      } else if (data.member) {
+        renderMember(data.member);
+      }
+    });
+
+    document.getElementById("cancelBtn").addEventListener("click", async () => {
+      const res = await fetch("/api/billing/cancel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + memberToken },
+        body: JSON.stringify({ immediate: false }),
+      });
+      const data = await res.json();
+      if (data.member) renderMember(data.member);
+    });
+
+    document.getElementById("reactivateBtn").addEventListener("click", async () => {
+      const res = await fetch("/api/billing/reactivate", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + memberToken },
+      });
+      const data = await res.json();
+      if (data.member) renderMember(data.member);
+    });
+
+    document.getElementById("logoutBtn").addEventListener("click", () => {
+      memberToken = "";
+      document.getElementById("authCard").style.display = "block";
+      document.getElementById("portalGrid").style.display = "none";
+      document.getElementById("ledgerCard").style.display = "none";
+    });
+
+    fetch("/api/auth/config").then((r) => r.json()).then((cfg) => {
+      document.getElementById("modeLine").textContent = cfg.stripe_configured
+        ? "Live Stripe Checkout enabled ($29.00/mo)"
+        : (cfg.simulated_allowed ? "Simulated Billing Mode active ($29.00/mo)" : "Billing unconfigured");
+    });
+  </script>
+</body>
+</html>
+'''
+
+
+@app.get("/")
+async def root_redirect():
+    return RedirectResponse(url="/auth")
+
+
+@app.get("/auth", response_class=HTMLResponse)
+async def auth_portal_page():
+    return PORTAL_HTML
+
+
+if __name__ == "__main__":
+    uvicorn.run(app, host="0.0.0.0", port=8090)
+`;
+
 export function generateSingleFileBootstrapper(cfg: StackConfig, venture: VentureInput): string {
   const escapeTriple = (src: string) => {
     let escaped = src.replace(/"""/g, '\\"\\"\\"');
@@ -2097,22 +3102,28 @@ export function generateSingleFileBootstrapper(cfg: StackConfig, venture: Ventur
   const ownerAuthPy = escapeTriple(OWNER_REGISTRY_SOURCE);
   const signoffGatePy = escapeTriple(SIGNOFF_GATE_SOURCE);
   const chatbotPy = escapeTriple(FUTURISTIC_CHATBOT_SOURCE);
+  const mainOraclePy = escapeTriple(MAIN_WORKSPACE_ORACLE_SOURCE);
+  const subscriptionsPy = escapeTriple(SUBSCRIPTIONS_AND_AUTH_SOURCE);
+  const authBillingPy = escapeTriple(AUTH_AND_BILLING_PAGE_SOURCE);
   const ownedAppCoreSol = escapeTriple(OWNED_APP_CORE_SOL);
 
   return `#!/usr/bin/env python3
 """
-AI_Driven_Development Single-File Bootstrapper (v3 — Command-Deck UI + Core Modules)
-====================================================================================
+AI_Driven_Development Single-File Bootstrapper (v3 — Full Stack + Billing Portal)
+=================================================================================
 Generates the complete self-contained stack:
   - Dockerfile.sandbox (Multi-target compilers, Playwright, Qiskit/PennyLane, FastAPI/Uvicorn)
-  - docker-compose.yml (Command-Deck Chatbot UI + Orchestrator + Sandbox)
+  - docker-compose.yml (Command Deck :${cfg.chatbotPort} + Member Billing :${cfg.billingPort} + Orchestrator :${cfg.orchestratorPort})
   - agent_system_prompt.md (Autonomous build + Quantum + Business Launch + Owner + Sign-Off Gate)
   - workspace/quantum_engine.py (Quantum circuits + hybrid optimization)
   - workspace/signoff_gate.py (SHA-256 artifact manifest & explicit human sign-off gate)
-  - workspace/business_launchpad.py (Business plan, profile pack, CRA BN / GST-HST + sign-off packet)
+  - workspace/business_launchpad.py (Business plan, profile pack & CRA BN / GST-HST + sign-off packet)
   - workspace/owner_auth.py (Sole-owner PBKDF2 authentication & signed Bearer token guard)
   - workspace/key_factory.py (Self-minting HMAC-SHA256 API key & runtime secret factory)
   - workspace/futuristic_chatbot.py (Self-contained FastAPI Command-Deck UI on port ${cfg.chatbotPort})
+  - workspace/main_workspace_oracle.py (Main Workspace & Quantum Oracle standalone UI)
+  - workspace/subscriptions_and_auth.py (Member PBKDF2 accounts & monthly subscription state engine)
+  - workspace/auth_and_billing_page.py (Member Login & Stripe/Simulated Billing Portal on port ${cfg.billingPort})
   - contracts/OwnedAppCore.sol (OpenZeppelin Ownable2Step smart contract)
 
 Usage:
@@ -2142,6 +3153,12 @@ SIGNOFF_GATE_PY = """${signoffGatePy}"""
 
 FUTURISTIC_CHATBOT_PY = """${chatbotPy}"""
 
+MAIN_WORKSPACE_ORACLE_PY = """${mainOraclePy}"""
+
+SUBSCRIPTIONS_AND_AUTH_PY = """${subscriptionsPy}"""
+
+AUTH_AND_BILLING_PAGE_PY = """${authBillingPy}"""
+
 OWNED_APP_CORE_SOL = """${ownedAppCoreSol}"""
 
 
@@ -2160,6 +3177,9 @@ def write_bundle(out_dir: Path, start_up: bool = False) -> None:
         out_dir / "workspace" / "owner_auth.py": OWNER_AUTH_PY,
         out_dir / "workspace" / "signoff_gate.py": SIGNOFF_GATE_PY,
         out_dir / "workspace" / "futuristic_chatbot.py": FUTURISTIC_CHATBOT_PY,
+        out_dir / "workspace" / "main_workspace_oracle.py": MAIN_WORKSPACE_ORACLE_PY,
+        out_dir / "workspace" / "subscriptions_and_auth.py": SUBSCRIPTIONS_AND_AUTH_PY,
+        out_dir / "workspace" / "auth_and_billing_page.py": AUTH_AND_BILLING_PAGE_PY,
         out_dir / "contracts" / "OwnedAppCore.sol": OWNED_APP_CORE_SOL,
     }
 

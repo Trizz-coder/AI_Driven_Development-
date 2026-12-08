@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import dns from 'node:dns/promises';
+import fs from 'node:fs';
 import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,6 +10,20 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = 3000;
+const RUNTIME_DATA_DIR = path.resolve(__dirname, '.runtime_data');
+const RUNTIME_STATE_FILE = path.resolve(RUNTIME_DATA_DIR, 'state.json');
+
+let persistScheduled = false;
+let statePersistHook: (() => void) | null = null;
+
+function notifyStateChanged() {
+  if (!statePersistHook || persistScheduled) return;
+  persistScheduled = true;
+  queueMicrotask(() => {
+    persistScheduled = false;
+    statePersistHook?.();
+  });
+}
 
 interface ApiKeyRecord {
   key_id: string;
@@ -201,6 +216,45 @@ class ServerKeyFactory {
       }));
 
     return { keys, secrets };
+  }
+
+  exportSnapshot() {
+    return {
+      keys: Array.from(this.keys.values()),
+      secrets: Array.from(this.runtimeSecrets.values()).map((s) => ({
+        name: s.name,
+        byteLength: s.byteLength,
+        fingerprint: s.fingerprint,
+        createdAt: s.createdAt,
+      })),
+    };
+  }
+
+  importSnapshot(snapshot?: {
+    keys?: ApiKeyRecord[];
+    secrets?: Array<Omit<RuntimeSecretEntry, 'value'>>;
+  }) {
+    if (!snapshot) return;
+    if (Array.isArray(snapshot.keys)) {
+      for (const k of snapshot.keys) {
+        if (k && typeof k.key_id === 'string' && typeof k.digest === 'string') {
+          this.keys.set(k.key_id, k);
+        }
+      }
+    }
+    if (Array.isArray(snapshot.secrets)) {
+      for (const s of snapshot.secrets) {
+        if (s && typeof s.name === 'string') {
+          this.runtimeSecrets.set(s.name, {
+            name: s.name,
+            value: '',
+            byteLength: s.byteLength ?? 32,
+            fingerprint: s.fingerprint ?? '',
+            createdAt: s.createdAt ?? Math.floor(Date.now() / 1000),
+          });
+        }
+      }
+    }
   }
 }
 
@@ -417,9 +471,476 @@ class ServerOwnerRegistry {
     }
     return payload;
   }
+
+  exportClaimedOwner(): OwnerRecord | null {
+    return this.claimedOwner;
+  }
+
+  importClaimedOwner(owner: OwnerRecord | null | undefined) {
+    if (owner && typeof owner.email === 'string' && typeof owner.password_hash === 'string') {
+      this.claimedOwner = owner;
+    }
+  }
 }
 
 const ownerRegistry = new ServerOwnerRegistry();
+
+type MemberPlan = 'free' | 'pro_monthly';
+type SubscriptionStatus = 'inactive' | 'active' | 'past_due' | 'canceled';
+
+interface BillingEventRecord {
+  id: string;
+  type: string;
+  provider: 'stripe' | 'simulated' | 'system';
+  summary: string;
+  amountUsd: number;
+  createdAt: string;
+}
+
+interface MemberRecord {
+  id: string;
+  email: string;
+  passwordHash: string;
+  role: 'member';
+  plan: MemberPlan;
+  subscriptionStatus: SubscriptionStatus;
+  billingProvider: 'stripe' | 'simulated';
+  stripeCustomerId: string | null;
+  stripeSubscriptionId: string | null;
+  currentPeriodEnd: string | null;
+  cancelAtPeriodEnd: boolean;
+  createdAt: string;
+  events: BillingEventRecord[];
+}
+
+interface MemberClaims {
+  sub: string;
+  email: string;
+  role: 'member';
+  exp: number;
+}
+
+class ServerMemberStore {
+  private readonly signingSecret: Buffer;
+  private readonly members = new Map<string, MemberRecord>();
+  private readonly emailIndex = new Map<string, string>();
+  private readonly processedStripeEvents = new Set<string>();
+
+  constructor() {
+    const raw = process.env.USER_AUTH_SECRET;
+    this.signingSecret = raw ? Buffer.from(raw, 'utf-8') : crypto.randomBytes(32);
+  }
+
+  isStripeConfigured(): boolean {
+    const key = (process.env.STRIPE_SECRET_KEY ?? '').trim();
+    const priceId = (process.env.STRIPE_MONTHLY_PRICE_ID ?? '').trim();
+    return Boolean(key && priceId);
+  }
+
+  isSimulatedBillingAllowed(): boolean {
+    const raw = (process.env.ALLOW_SIMULATED_BILLING ?? 'true').trim().toLowerCase();
+    return raw !== 'false' && raw !== '0' && raw !== 'no';
+  }
+
+  getBillingConfig() {
+    return {
+      stripeConfigured: this.isStripeConfigured(),
+      simulatedBillingAllowed: this.isSimulatedBillingAllowed(),
+      planName: 'Pro Builder — Monthly',
+      monthlyPriceUsd: 29,
+      monthlyPriceDisplay: '$29.00 / mo',
+      currency: 'USD',
+    };
+  }
+
+  sanitizeMember(record: MemberRecord) {
+    return {
+      id: record.id,
+      email: record.email,
+      role: record.role,
+      plan: record.plan,
+      subscriptionStatus: record.subscriptionStatus,
+      billingProvider: record.billingProvider,
+      stripeCustomerId: record.stripeCustomerId,
+      stripeSubscriptionId: record.stripeSubscriptionId,
+      currentPeriodEnd: record.currentPeriodEnd,
+      cancelAtPeriodEnd: record.cancelAtPeriodEnd,
+      createdAt: record.createdAt,
+      events: record.events,
+    };
+  }
+
+  private issueToken(record: MemberRecord, ttlSeconds = 86400): string {
+    const payload: MemberClaims = {
+      sub: record.id,
+      email: record.email,
+      role: 'member',
+      exp: Math.floor(Date.now() / 1000) + ttlSeconds,
+    };
+    const payloadB64 = Buffer.from(JSON.stringify(payload), 'utf-8').toString('base64url');
+    const sig = crypto
+      .createHmac('sha256', this.signingSecret)
+      .update(payloadB64, 'ascii')
+      .digest('hex');
+    return `${payloadB64}.${sig}`;
+  }
+
+  verifyMemberToken(token: string): MemberClaims {
+    const dotIndex = token.indexOf('.');
+    if (dotIndex <= 0) {
+      throw new Error('Malformed member token.');
+    }
+    const payloadB64 = token.slice(0, dotIndex);
+    const sig = token.slice(dotIndex + 1);
+
+    const expectedSig = crypto
+      .createHmac('sha256', this.signingSecret)
+      .update(payloadB64, 'ascii')
+      .digest('hex');
+
+    const bufSig = Buffer.from(sig, 'utf-8');
+    const bufExp = Buffer.from(expectedSig, 'utf-8');
+    if (bufSig.length !== bufExp.length || !crypto.timingSafeEqual(bufSig, bufExp)) {
+      throw new Error('Invalid member token signature.');
+    }
+
+    let payload: MemberClaims;
+    try {
+      payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf-8')) as MemberClaims;
+    } catch {
+      throw new Error('Malformed member token payload.');
+    }
+
+    if (payload.role !== 'member') {
+      throw new Error('Invalid member token role.');
+    }
+    if (!Number.isFinite(payload.exp) || payload.exp < Math.floor(Date.now() / 1000)) {
+      throw new Error('Member session expired. Sign in again.');
+    }
+    if (!this.members.has(payload.sub)) {
+      throw new Error('Member account no longer exists.');
+    }
+    return payload;
+  }
+
+  register(email: string, password: string) {
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      return { ok: false as const, status: 400, error: 'Enter a valid email address.' };
+    }
+    if (password.length < 8 || password.length > 128) {
+      return { ok: false as const, status: 400, error: 'Password must be between 8 and 128 characters.' };
+    }
+    if (this.emailIndex.has(normalizedEmail)) {
+      return { ok: false as const, status: 409, error: 'An account with that email already exists.' };
+    }
+
+    const nowIso = new Date().toISOString();
+    const id = `mem_${crypto.randomBytes(6).toString('hex')}`;
+    const record: MemberRecord = {
+      id,
+      email: normalizedEmail,
+      passwordHash: hashPassword(password),
+      role: 'member',
+      plan: 'free',
+      subscriptionStatus: 'inactive',
+      billingProvider: 'simulated',
+      stripeCustomerId: null,
+      stripeSubscriptionId: null,
+      currentPeriodEnd: null,
+      cancelAtPeriodEnd: false,
+      createdAt: nowIso,
+      events: [
+        {
+          id: `evt_${crypto.randomBytes(5).toString('hex')}`,
+          type: 'account.registered',
+          provider: 'system',
+          summary: 'Member account created on Free Explorer tier.',
+          amountUsd: 0,
+          createdAt: nowIso,
+        },
+      ],
+    };
+
+    this.members.set(id, record);
+    this.emailIndex.set(normalizedEmail, id);
+    notifyStateChanged();
+
+    return {
+      ok: true as const,
+      token: this.issueToken(record),
+      member: this.sanitizeMember(record),
+    };
+  }
+
+  login(email: string, password: string) {
+    const normalizedEmail = email.trim().toLowerCase();
+    const memberId = this.emailIndex.get(normalizedEmail);
+    const record = memberId ? this.members.get(memberId) : undefined;
+    if (!record || !verifyPassword(password, record.passwordHash)) {
+      return { ok: false as const, status: 401, error: 'Invalid email or password.' };
+    }
+    return {
+      ok: true as const,
+      token: this.issueToken(record),
+      member: this.sanitizeMember(record),
+    };
+  }
+
+  getMember(memberId: string) {
+    const record = this.members.get(memberId);
+    return record ? this.sanitizeMember(record) : null;
+  }
+
+  getRawMember(memberId: string) {
+    return this.members.get(memberId) ?? null;
+  }
+
+  findByStripeCustomer(customerId: string): MemberRecord | null {
+    for (const m of this.members.values()) {
+      if (m.stripeCustomerId === customerId) return m;
+    }
+    return null;
+  }
+
+  findByEmail(email: string): MemberRecord | null {
+    const id = this.emailIndex.get(email.trim().toLowerCase());
+    return id ? this.members.get(id) ?? null : null;
+  }
+
+  recordEvent(record: MemberRecord, type: string, provider: BillingEventRecord['provider'], summary: string, amountUsd: number) {
+    record.events.unshift({
+      id: `evt_${crypto.randomBytes(5).toString('hex')}`,
+      type,
+      provider,
+      summary,
+      amountUsd,
+      createdAt: new Date().toISOString(),
+    });
+    record.events = record.events.slice(0, 30);
+    notifyStateChanged();
+  }
+
+  activateSimulatedSubscription(memberId: string) {
+    const record = this.members.get(memberId);
+    if (!record) return null;
+    const periodEnd = new Date(Date.now() + 30 * 86400 * 1000).toISOString();
+    record.plan = 'pro_monthly';
+    record.subscriptionStatus = 'active';
+    record.billingProvider = 'simulated';
+    record.cancelAtPeriodEnd = false;
+    record.currentPeriodEnd = periodEnd;
+    this.recordEvent(
+      record,
+      'checkout.simulated.completed',
+      'simulated',
+      'Activated Pro Builder Monthly ($29.00/mo) in simulated billing mode.',
+      29
+    );
+    return this.sanitizeMember(record);
+  }
+
+  cancelSubscription(memberId: string, immediate = false) {
+    const record = this.members.get(memberId);
+    if (!record) return null;
+    if (immediate) {
+      record.plan = 'free';
+      record.subscriptionStatus = 'canceled';
+      record.cancelAtPeriodEnd = false;
+      this.recordEvent(
+        record,
+        'subscription.canceled',
+        record.billingProvider,
+        'Subscription canceled immediately; reverted to Free Explorer.',
+        0
+      );
+    } else {
+      record.cancelAtPeriodEnd = true;
+      this.recordEvent(
+        record,
+        'subscription.cancel_scheduled',
+        record.billingProvider,
+        'Cancellation scheduled for the end of the current billing period.',
+        0
+      );
+    }
+    return this.sanitizeMember(record);
+  }
+
+  reactivateSubscription(memberId: string) {
+    const record = this.members.get(memberId);
+    if (!record) return null;
+    const periodEnd =
+      record.currentPeriodEnd && new Date(record.currentPeriodEnd).getTime() > Date.now()
+        ? record.currentPeriodEnd
+        : new Date(Date.now() + 30 * 86400 * 1000).toISOString();
+    record.plan = 'pro_monthly';
+    record.subscriptionStatus = 'active';
+    record.cancelAtPeriodEnd = false;
+    record.currentPeriodEnd = periodEnd;
+    this.recordEvent(
+      record,
+      'subscription.reactivated',
+      record.billingProvider,
+      'Reactivated Pro Builder Monthly subscription.',
+      29
+    );
+    return this.sanitizeMember(record);
+  }
+
+  applyStripeWebhookEvent(eventId: string, eventType: string, dataObject: Record<string, unknown>) {
+    if (this.processedStripeEvents.has(eventId)) {
+      return { handled: true, duplicate: true };
+    }
+    this.processedStripeEvents.add(eventId);
+    if (this.processedStripeEvents.size > 1000) {
+      const oldest = this.processedStripeEvents.values().next().value;
+      if (oldest) this.processedStripeEvents.delete(oldest);
+    }
+
+    const metadata = (dataObject.metadata as Record<string, unknown> | undefined) ?? {};
+    const memberId =
+      typeof dataObject.client_reference_id === 'string'
+        ? dataObject.client_reference_id
+        : typeof metadata.member_id === 'string'
+          ? metadata.member_id
+          : null;
+    const customerId = typeof dataObject.customer === 'string' ? dataObject.customer : null;
+    const customerEmail =
+      typeof dataObject.customer_email === 'string'
+        ? dataObject.customer_email
+        : typeof (dataObject.customer_details as Record<string, unknown> | undefined)?.email === 'string'
+          ? String((dataObject.customer_details as Record<string, unknown>).email)
+          : null;
+
+    const record =
+      (memberId ? this.members.get(memberId) : null) ??
+      (customerId ? this.findByStripeCustomer(customerId) : null) ??
+      (customerEmail ? this.findByEmail(customerEmail) : null);
+
+    if (!record) {
+      notifyStateChanged();
+      return { handled: false, duplicate: false };
+    }
+
+    if (customerId) record.stripeCustomerId = customerId;
+    if (typeof dataObject.subscription === 'string') {
+      record.stripeSubscriptionId = dataObject.subscription;
+    } else if (typeof dataObject.id === 'string' && eventType.startsWith('customer.subscription.')) {
+      record.stripeSubscriptionId = dataObject.id;
+    }
+
+    if (eventType === 'checkout.session.completed' || eventType === 'invoice.payment_succeeded') {
+      record.plan = 'pro_monthly';
+      record.subscriptionStatus = 'active';
+      record.billingProvider = 'stripe';
+      record.cancelAtPeriodEnd = false;
+      if (!record.currentPeriodEnd) {
+        record.currentPeriodEnd = new Date(Date.now() + 30 * 86400 * 1000).toISOString();
+      }
+      this.recordEvent(record, eventType, 'stripe', 'Stripe monthly subscription payment verified.', 29);
+    } else if (eventType === 'invoice.payment_failed') {
+      record.subscriptionStatus = 'past_due';
+      this.recordEvent(record, eventType, 'stripe', 'Stripe recurring invoice payment failed.', 0);
+    } else if (eventType === 'customer.subscription.updated') {
+      const status = typeof dataObject.status === 'string' ? dataObject.status : 'active';
+      const periodEndSec = Number(dataObject.current_period_end);
+      record.cancelAtPeriodEnd = Boolean(dataObject.cancel_at_period_end);
+      record.subscriptionStatus =
+        status === 'active' || status === 'trialing'
+          ? 'active'
+          : status === 'past_due'
+            ? 'past_due'
+            : 'canceled';
+      record.plan = record.subscriptionStatus === 'active' ? 'pro_monthly' : 'free';
+      if (Number.isFinite(periodEndSec) && periodEndSec > 0) {
+        record.currentPeriodEnd = new Date(periodEndSec * 1000).toISOString();
+      }
+      this.recordEvent(record, eventType, 'stripe', `Subscription updated (${status}).`, 0);
+    } else if (eventType === 'customer.subscription.deleted') {
+      record.plan = 'free';
+      record.subscriptionStatus = 'canceled';
+      record.cancelAtPeriodEnd = false;
+      this.recordEvent(record, eventType, 'stripe', 'Stripe subscription deleted.', 0);
+    }
+
+    notifyStateChanged();
+    return { handled: true, duplicate: false };
+  }
+
+  getOwnerSummary() {
+    const list = Array.from(this.members.values())
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map((m) => ({
+        id: m.id,
+        email: m.email,
+        plan: m.plan,
+        subscriptionStatus: m.subscriptionStatus,
+        billingProvider: m.billingProvider,
+        cancelAtPeriodEnd: m.cancelAtPeriodEnd,
+        currentPeriodEnd: m.currentPeriodEnd,
+        createdAt: m.createdAt,
+      }));
+
+    const activeProCount = list.filter(
+      (m) => m.plan === 'pro_monthly' && m.subscriptionStatus === 'active'
+    ).length;
+    const canceledCount = list.filter((m) => m.subscriptionStatus === 'canceled').length;
+
+    return {
+      totalMembers: list.length,
+      activeProCount,
+      canceledCount,
+      monthlyRecurringUsd: activeProCount * 29,
+      members: list,
+    };
+  }
+
+  exportSnapshot() {
+    return {
+      members: Array.from(this.members.values()),
+      processedStripeEvents: Array.from(this.processedStripeEvents),
+    };
+  }
+
+  importSnapshot(snapshot?: { members?: MemberRecord[]; processedStripeEvents?: string[] }) {
+    if (!snapshot) return;
+    if (Array.isArray(snapshot.members)) {
+      for (const m of snapshot.members) {
+        if (m && typeof m.id === 'string' && typeof m.email === 'string') {
+          this.members.set(m.id, m);
+          this.emailIndex.set(m.email.toLowerCase(), m.id);
+        }
+      }
+    }
+    if (Array.isArray(snapshot.processedStripeEvents)) {
+      for (const eid of snapshot.processedStripeEvents) {
+        if (typeof eid === 'string') this.processedStripeEvents.add(eid);
+      }
+    }
+  }
+}
+
+const memberStore = new ServerMemberStore();
+
+function requireMember(
+  req: express.Request,
+  res: express.Response,
+  next: express.NextFunction
+) {
+  const token = extractBearerToken(req);
+  if (!token) {
+    res.status(401).json({ error: 'Member Bearer token required.' });
+    return;
+  }
+  try {
+    const claims = memberStore.verifyMemberToken(token);
+    res.locals.memberClaims = claims;
+    next();
+  } catch (err) {
+    res.status(401).json({ error: err instanceof Error ? err.message : 'Unauthorized' });
+  }
+}
 
 function extractBearerToken(req: express.Request): string | undefined {
   const auth = req.header('authorization');
@@ -844,8 +1365,123 @@ function runAnnealSimulation(objective: ObjectiveKey, stepsInput: number, seedIn
   };
 }
 
+function loadRuntimeState() {
+  try {
+    if (!fs.existsSync(RUNTIME_STATE_FILE)) return;
+    const raw = fs.readFileSync(RUNTIME_STATE_FILE, 'utf-8');
+    const parsed = JSON.parse(raw) as {
+      claimedOwner?: OwnerRecord | null;
+      keyFactory?: { keys?: ApiKeyRecord[]; secrets?: Array<Omit<RuntimeSecretEntry, 'value'>> };
+      signoffs?: SignoffProjectState[];
+      memberStore?: { members?: MemberRecord[]; processedStripeEvents?: string[] };
+    };
+    ownerRegistry.importClaimedOwner(parsed.claimedOwner);
+    keyFactory.importSnapshot(parsed.keyFactory);
+    if (Array.isArray(parsed.signoffs)) {
+      for (const s of parsed.signoffs) {
+        if (s && typeof s.project_dir === 'string') {
+          signoffStore.set(s.project_dir, s);
+        }
+      }
+    }
+    memberStore.importSnapshot(parsed.memberStore);
+  } catch (err) {
+    console.warn('Unable to load persisted runtime state:', err instanceof Error ? err.message : err);
+  }
+}
+
+function saveRuntimeState() {
+  try {
+    fs.mkdirSync(RUNTIME_DATA_DIR, { recursive: true });
+    const payload = {
+      claimedOwner: ownerRegistry.exportClaimedOwner(),
+      keyFactory: keyFactory.exportSnapshot(),
+      signoffs: Array.from(signoffStore.values()),
+      memberStore: memberStore.exportSnapshot(),
+    };
+    const tmpFile = path.resolve(RUNTIME_DATA_DIR, 'state.json.tmp');
+    fs.writeFileSync(tmpFile, JSON.stringify(payload, null, 2), 'utf-8');
+    fs.renameSync(tmpFile, RUNTIME_STATE_FILE);
+  } catch (err) {
+    console.warn('Unable to persist runtime state:', err instanceof Error ? err.message : err);
+  }
+}
+
+loadRuntimeState();
+statePersistHook = saveRuntimeState;
+
+function verifyStripeWebhookSignature(
+  rawBody: Buffer,
+  sigHeader: string | undefined,
+  secret: string
+): boolean {
+  if (!sigHeader || !secret) return false;
+  const parts = sigHeader.split(',');
+  let timestamp = '';
+  const signatures: string[] = [];
+  for (const part of parts) {
+    const [k, v] = part.trim().split('=');
+    if (k === 't' && v) timestamp = v;
+    if (k === 'v1' && v) signatures.push(v);
+  }
+  if (!timestamp || signatures.length === 0) return false;
+  const tsNum = Number(timestamp);
+  if (!Number.isFinite(tsNum) || Math.abs(Math.floor(Date.now() / 1000) - tsNum) > 300) {
+    return false;
+  }
+  const signedPayload = `${timestamp}.${rawBody.toString('utf-8')}`;
+  const expected = crypto.createHmac('sha256', secret).update(signedPayload, 'utf-8').digest('hex');
+  const expectedBuf = Buffer.from(expected, 'utf-8');
+  return signatures.some((sig) => {
+    const sigBuf = Buffer.from(sig, 'utf-8');
+    return sigBuf.length === expectedBuf.length && crypto.timingSafeEqual(sigBuf, expectedBuf);
+  });
+}
+
+function resolveAppBaseUrl(req: express.Request): string {
+  const envUrl = (process.env.APP_URL ?? '').trim();
+  if (envUrl && /^https?:\/\//i.test(envUrl) && !envUrl.includes('MY_APP_URL')) {
+    return envUrl.replace(/\/+$/, '');
+  }
+  const host = req.get('x-forwarded-host') || req.get('host') || `localhost:${PORT}`;
+  const proto = req.get('x-forwarded-proto') || req.protocol || 'http';
+  return `${proto}://${host}`;
+}
+
 async function startServer() {
   const app = express();
+
+  app.post(
+    '/api/webhooks/stripe',
+    express.raw({ type: 'application/json', limit: '256kb' }),
+    (req, res) => {
+      const secret = (process.env.STRIPE_WEBHOOK_SECRET ?? '').trim();
+      if (!secret) {
+        res.status(400).json({ error: 'Stripe webhook secret is not configured.' });
+        return;
+      }
+      const rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.from('');
+      const sigHeader = req.header('stripe-signature');
+      if (!verifyStripeWebhookSignature(rawBody, sigHeader, secret)) {
+        res.status(400).json({ error: 'Invalid Stripe webhook signature.' });
+        return;
+      }
+      try {
+        const event = JSON.parse(rawBody.toString('utf-8')) as {
+          id?: string;
+          type?: string;
+          data?: { object?: Record<string, unknown> };
+        };
+        if (event.id && event.type && event.data?.object) {
+          memberStore.applyStripeWebhookEvent(event.id, event.type, event.data.object);
+        }
+        res.json({ received: true });
+      } catch {
+        res.status(400).json({ error: 'Malformed webhook payload.' });
+      }
+    }
+  );
+
   app.use(express.json({ limit: '256kb' }));
 
   app.get('/api/health', (_req, res) => {
@@ -865,7 +1501,203 @@ async function startServer() {
       res.status(result.status).json({ error: result.error });
       return;
     }
+    notifyStateChanged();
     res.status(201).json({ token: result.token, owner: result.owner });
+  });
+
+  app.get('/api/owner/subscribers', requireOwner, (_req, res) => {
+    res.json(memberStore.getOwnerSummary());
+  });
+
+  app.get('/api/members/config', (_req, res) => {
+    res.json(memberStore.getBillingConfig());
+  });
+
+  app.post('/api/members/register', (req, res) => {
+    const email = typeof req.body?.email === 'string' ? req.body.email : '';
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    const result = memberStore.register(email, password);
+    if (!result.ok) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+    res.status(201).json({ token: result.token, member: result.member });
+  });
+
+  app.post('/api/members/login', (req, res) => {
+    const email = typeof req.body?.email === 'string' ? req.body.email : '';
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    const result = memberStore.login(email, password);
+    if (!result.ok) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+    res.json({ token: result.token, member: result.member });
+  });
+
+  app.get('/api/members/me', requireMember, (_req, res) => {
+    const claims = res.locals.memberClaims as MemberClaims;
+    const member = memberStore.getMember(claims.sub);
+    if (!member) {
+      res.status(404).json({ error: 'Member not found.' });
+      return;
+    }
+    res.json({ member });
+  });
+
+  app.post('/api/members/checkout', requireMember, async (req, res) => {
+    const claims = res.locals.memberClaims as MemberClaims;
+    const rawMember = memberStore.getRawMember(claims.sub);
+    if (!rawMember) {
+      res.status(404).json({ error: 'Member not found.' });
+      return;
+    }
+
+    const requestedMode = req.body?.mode === 'simulated' ? 'simulated' : 'auto';
+    const stripeConfigured = memberStore.isStripeConfigured();
+    const simulatedAllowed = memberStore.isSimulatedBillingAllowed();
+
+    if (stripeConfigured && requestedMode !== 'simulated') {
+      const stripeSecret = (process.env.STRIPE_SECRET_KEY ?? '').trim();
+      const priceId = (process.env.STRIPE_MONTHLY_PRICE_ID ?? '').trim();
+      const baseUrl = resolveAppBaseUrl(req);
+      const params = new URLSearchParams({
+        mode: 'subscription',
+        'line_items[0][price]': priceId,
+        'line_items[0][quantity]': '1',
+        customer_email: rawMember.email,
+        client_reference_id: rawMember.id,
+        'metadata[member_id]': rawMember.id,
+        success_url: `${baseUrl}/?billing=success`,
+        cancel_url: `${baseUrl}/?billing=canceled`,
+      });
+      try {
+        const stripeResp = await fetch('https://api.stripe.com/v1/checkout/sessions', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${stripeSecret}`,
+            'Content-Type': 'application/x-www-form-urlencoded',
+          },
+          body: params.toString(),
+        });
+        const stripeBody = (await stripeResp.json()) as {
+          id?: string;
+          url?: string;
+          error?: { message?: string };
+        };
+        if (!stripeResp.ok || !stripeBody.url) {
+          res.status(502).json({
+            error: stripeBody.error?.message || 'Unable to create Stripe Checkout session.',
+          });
+          return;
+        }
+        memberStore.recordEvent(
+          rawMember,
+          'checkout.stripe.session_created',
+          'stripe',
+          'Created Stripe Checkout session for Pro Builder Monthly.',
+          29
+        );
+        res.json({
+          provider: 'stripe',
+          checkoutUrl: stripeBody.url,
+          sessionId: stripeBody.id ?? null,
+          member: memberStore.sanitizeMember(rawMember),
+        });
+        return;
+      } catch (err) {
+        res.status(502).json({
+          error: err instanceof Error ? err.message : 'Stripe Checkout request failed.',
+        });
+        return;
+      }
+    }
+
+    if (!simulatedAllowed) {
+      res.status(400).json({
+        error: 'Live Stripe configuration is required when simulated billing is disabled.',
+      });
+      return;
+    }
+
+    const updated = memberStore.activateSimulatedSubscription(claims.sub);
+    res.json({ provider: 'simulated', member: updated });
+  });
+
+  app.post('/api/members/cancel', requireMember, async (req, res) => {
+    const claims = res.locals.memberClaims as MemberClaims;
+    const rawMember = memberStore.getRawMember(claims.sub);
+    if (!rawMember) {
+      res.status(404).json({ error: 'Member not found.' });
+      return;
+    }
+
+    const immediate = Boolean(req.body?.immediate);
+    if (
+      !immediate &&
+      memberStore.isStripeConfigured() &&
+      rawMember.billingProvider === 'stripe' &&
+      rawMember.stripeSubscriptionId
+    ) {
+      const stripeSecret = (process.env.STRIPE_SECRET_KEY ?? '').trim();
+      const params = new URLSearchParams({ cancel_at_period_end: 'true' });
+      const stripeResp = await fetch(
+        `https://api.stripe.com/v1/subscriptions/${encodeURIComponent(rawMember.stripeSubscriptionId)}`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${stripeSecret}`,
+            'Content-Type': 'application/x-www-form-urlencoded',
+          },
+          body: params.toString(),
+        }
+      );
+      if (!stripeResp.ok) {
+        res.status(502).json({ error: 'Failed to schedule Stripe subscription cancellation.' });
+        return;
+      }
+    }
+
+    const updated = memberStore.cancelSubscription(claims.sub, immediate);
+    res.json({ member: updated });
+  });
+
+  app.post('/api/members/reactivate', requireMember, async (_req, res) => {
+    const claims = res.locals.memberClaims as MemberClaims;
+    const rawMember = memberStore.getRawMember(claims.sub);
+    if (!rawMember) {
+      res.status(404).json({ error: 'Member not found.' });
+      return;
+    }
+    if (
+      memberStore.isStripeConfigured() &&
+      rawMember.billingProvider === 'stripe' &&
+      rawMember.stripeSubscriptionId
+    ) {
+      const stripeSecret = (process.env.STRIPE_SECRET_KEY ?? '').trim();
+      const params = new URLSearchParams({ cancel_at_period_end: 'false' });
+      const stripeResp = await fetch(
+        `https://api.stripe.com/v1/subscriptions/${encodeURIComponent(rawMember.stripeSubscriptionId)}`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${stripeSecret}`,
+            'Content-Type': 'application/x-www-form-urlencoded',
+          },
+          body: params.toString(),
+        }
+      );
+      if (!stripeResp.ok) {
+        res.status(502).json({ error: 'Failed to reactivate Stripe subscription.' });
+        return;
+      }
+    } else if (!memberStore.isSimulatedBillingAllowed() && rawMember.subscriptionStatus === 'canceled') {
+      res.status(400).json({ error: 'Start a new Stripe Checkout session to resubscribe.' });
+      return;
+    }
+
+    const updated = memberStore.reactivateSubscription(claims.sub);
+    res.json({ member: updated });
   });
 
   app.post('/api/owner/login', (req, res) => {
@@ -958,6 +1790,7 @@ async function startServer() {
     }
 
     const minted = keyFactory.mintApiKey(rawLabel, filteredScopes, ttlSeconds);
+    notifyStateChanged();
     res.status(201).json(minted);
   });
 
@@ -1003,6 +1836,7 @@ async function startServer() {
       res.status(404).json({ error: `Unknown key_id: ${keyId}` });
       return;
     }
+    notifyStateChanged();
     res.json(rotated);
   });
 
@@ -1017,6 +1851,7 @@ async function startServer() {
       res.status(404).json({ error: `Unknown key_id: ${keyId}` });
       return;
     }
+    notifyStateChanged();
     res.json({ revoked: true, key_id: keyId });
   });
 
@@ -1032,6 +1867,7 @@ async function startServer() {
     const rawBytes = Number(req.body?.numBytes ?? 32);
     const numBytes = Number.isFinite(rawBytes) ? Math.min(64, Math.max(16, Math.round(rawBytes))) : 32;
     const descriptor = keyFactory.ensureRuntimeSecret(rawName, numBytes);
+    notifyStateChanged();
     res.json(descriptor);
   });
 
@@ -1066,6 +1902,7 @@ async function startServer() {
       : undefined;
 
     const record = createOrResetSignoffRecord(rawDir, summary, customArtifacts);
+    notifyStateChanged();
     res.status(201).json(record);
   });
 
@@ -1138,6 +1975,7 @@ async function startServer() {
       review_md: renderReviewSignoffMd(base),
     };
     signoffStore.set(rawDir, updated);
+    notifyStateChanged();
 
     res.status(201).json(updated);
   });

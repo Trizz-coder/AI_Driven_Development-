@@ -1,13 +1,16 @@
 import { useMemo, useState } from 'react';
 import { Check, Copy, Download, RotateCcw } from 'lucide-react';
 import {
+  AUTH_AND_BILLING_PAGE_SOURCE,
   DEFAULT_STACK_CONFIG,
   FUTURISTIC_CHATBOT_SOURCE,
   KEY_FACTORY_SOURCE,
+  MAIN_WORKSPACE_ORACLE_SOURCE,
   OWNED_APP_CORE_SOL,
   OWNER_REGISTRY_SOURCE,
   QUANTUM_ENGINE_SOURCE,
   SIGNOFF_GATE_SOURCE,
+  SUBSCRIPTIONS_AND_AUTH_SOURCE,
   StackConfig,
   VentureInput,
   generateAgentSystemPrompt,
@@ -30,11 +33,14 @@ type FileKey =
   | 'compose'
   | 'prompt'
   | 'chatbotdeck'
+  | 'mainworkspace'
   | 'quantum'
   | 'launchpad'
   | 'keyfactory'
   | 'ownerregistry'
   | 'signoffgate'
+  | 'subscriptions'
+  | 'billingportal'
   | 'ownedappcore';
 
 interface ModuleToggleItem {
@@ -46,6 +52,8 @@ interface ModuleToggleItem {
     | 'enablePlaywright'
     | 'enableQuantum'
     | 'enableChatbotDeck'
+    | 'enableBillingPortal'
+    | 'allowSimulatedBilling'
     | 'enableLocalLlmBridge'
   >;
   label: string;
@@ -91,6 +99,18 @@ const MODULE_TOGGLES: ModuleToggleItem[] = [
     purpose: 'Expose the self-contained /workspace/futuristic_chatbot.py mission console.',
   },
   {
+    key: 'enableBillingPortal',
+    label: 'Member Auth & Billing Portal',
+    packages: 'fastapi · pbkdf2 · stripe-hmac · port 8090',
+    purpose: 'Serve /auth member registration, login, and Pro Monthly ($29/mo) checkout.',
+  },
+  {
+    key: 'allowSimulatedBilling',
+    label: 'Simulated Billing Fallback',
+    packages: 'ALLOW_SIMULATED_BILLING=true',
+    purpose: 'Allow local/preview Pro Monthly testing when Stripe env keys are not set.',
+  },
+  {
     key: 'enableLocalLlmBridge',
     label: 'Local Ollama Host Bridge',
     packages: 'host.docker.internal:11434',
@@ -129,6 +149,11 @@ export function StackArchitectView({ config, venture, onChange }: StackArchitect
         language: 'Python (FastAPI)',
         content: FUTURISTIC_CHATBOT_SOURCE,
       },
+      mainworkspace: {
+        name: 'workspace/main_workspace_oracle.py',
+        language: 'Python (FastAPI)',
+        content: MAIN_WORKSPACE_ORACLE_SOURCE,
+      },
       quantum: {
         name: 'workspace/quantum_engine.py',
         language: 'Python',
@@ -154,6 +179,16 @@ export function StackArchitectView({ config, venture, onChange }: StackArchitect
         language: 'Python',
         content: SIGNOFF_GATE_SOURCE,
       },
+      subscriptions: {
+        name: 'workspace/subscriptions_and_auth.py',
+        language: 'Python',
+        content: SUBSCRIPTIONS_AND_AUTH_SOURCE,
+      },
+      billingportal: {
+        name: 'workspace/auth_and_billing_page.py',
+        language: 'Python (FastAPI)',
+        content: AUTH_AND_BILLING_PAGE_SOURCE,
+      },
       ownedappcore: {
         name: 'contracts/OwnedAppCore.sol',
         language: 'Solidity',
@@ -165,6 +200,7 @@ export function StackArchitectView({ config, venture, onChange }: StackArchitect
   const activeFile = generatedFiles[selectedFile];
   const lineCount = activeFile.content.split('\n').length;
   const enabledCount = MODULE_TOGGLES.filter((item) => config[item.key]).length;
+  const artifactCount = Object.keys(generatedFiles).length;
 
   const handleCopy = async (text: string, id: string) => {
     try {
@@ -183,7 +219,7 @@ export function StackArchitectView({ config, venture, onChange }: StackArchitect
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between border-b border-slate-200 pb-5">
         <div>
           <p className="text-xs font-medium text-slate-500">
-            Container Stack · 11 Generated Artifacts · {enabledCount} of {MODULE_TOGGLES.length} Toolchains Active
+            Container Stack · {artifactCount} Generated Artifacts · {enabledCount} of {MODULE_TOGGLES.length} Toolchains Active
           </p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900">
             Stack Architect & Single-File Bootstrapper
@@ -339,6 +375,28 @@ export function StackArchitectView({ config, venture, onChange }: StackArchitect
               </div>
 
               <div>
+                <label htmlFor="billing-port" className="block text-xs font-medium text-slate-700">
+                  Member Billing Port
+                </label>
+                <input
+                  id="billing-port"
+                  type="number"
+                  min={1024}
+                  max={65535}
+                  value={config.billingPort}
+                  onChange={(e) => {
+                    const parsed = Number(e.target.value);
+                    if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 65535) {
+                      onChange({ ...config, billingPort: parsed });
+                    }
+                  }}
+                  className="mt-1.5 w-full rounded-md border border-slate-200 bg-white px-3 py-2 font-mono text-xs tabular-nums text-slate-900 focus:border-blue-600 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
                 <label htmlFor="llm-model" className="block text-xs font-medium text-slate-700">
                   Default LLM Model
                 </label>
@@ -350,22 +408,22 @@ export function StackArchitectView({ config, venture, onChange }: StackArchitect
                   className="mt-1.5 w-full rounded-md border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
                 />
               </div>
-            </div>
 
-            {config.enableLocalLlmBridge && (
-              <div>
-                <label htmlFor="local-llm-url" className="block text-xs font-medium text-slate-700">
-                  Local LLM Endpoint
-                </label>
-                <input
-                  id="local-llm-url"
-                  type="text"
-                  value={config.localLlmUrl}
-                  onChange={(e) => onChange({ ...config, localLlmUrl: e.target.value })}
-                  className="mt-1.5 w-full rounded-md border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
-                />
-              </div>
-            )}
+              {config.enableLocalLlmBridge && (
+                <div>
+                  <label htmlFor="local-llm-url" className="block text-xs font-medium text-slate-700">
+                    Local LLM Endpoint
+                  </label>
+                  <input
+                    id="local-llm-url"
+                    type="text"
+                    value={config.localLlmUrl}
+                    onChange={(e) => onChange({ ...config, localLlmUrl: e.target.value })}
+                    className="mt-1.5 w-full rounded-md border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+                  />
+                </div>
+              )}
+            </div>
 
             <div className="border-t border-slate-200 pt-4 divide-y divide-slate-100">
               {MODULE_TOGGLES.map((mod) => {
